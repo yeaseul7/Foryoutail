@@ -6,20 +6,49 @@ export type AnalyticsEventName =
   | 'save_animal'
   | 'complete_ai_search'
   | 'search_animal_text'
-  | 'share_animal';
+  | 'share_animal'
+  | 'click_adoption_phone';
 
 type AnalyticsValue = string | number | boolean;
 type AnalyticsParams = Record<string, AnalyticsValue | undefined>;
+type TagCommand =
+  | ['js', Date]
+  | ['config', string]
+  | ['event', AnalyticsEventName, AnalyticsParams];
+
+const measurementId = 'G-9P3M59NTFM';
 
 declare global {
   interface Window {
-    dataLayer?: unknown[][];
-    gtag?: (
-      command: 'event',
-      eventName: AnalyticsEventName,
-      params?: Record<string, AnalyticsValue>,
-    ) => void;
+    dataLayer?: unknown[];
+    gtag?: (...command: TagCommand) => void;
   }
+}
+
+function analyticsEnabled(): boolean {
+  return process.env.NODE_ENV === 'production' &&
+    ['matchichi.com', 'www.matchichi.com'].includes(window.location.hostname);
+}
+
+export function initializeAnalytics(): void {
+  if (!analyticsEnabled()) return;
+  if (document.getElementById('matchichi-ga4')) return;
+
+  const queue = window.dataLayer ??= [];
+  window.gtag ??= function () {
+    // Google 태그는 명령을 arguments 객체로 받아 순서대로 처리한다.
+    // eslint-disable-next-line prefer-rest-params
+    queue.push(arguments);
+  };
+  window.gtag('js', new Date());
+  window.gtag('config', measurementId);
+
+  const script = document.createElement('script');
+  script.id = 'matchichi-ga4';
+  script.async = true;
+  script.fetchPriority = 'low';
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
+  document.head.appendChild(script);
 }
 
 export function trackEvent(
@@ -36,9 +65,5 @@ export function trackEvent(
     console.debug('[analytics]', eventName, definedParams);
   }
 
-  window.dataLayer ??= [];
-  window.gtag ??= (...args) => {
-    window.dataLayer?.push(args);
-  };
-  window.gtag('event', eventName, definedParams);
+  if (analyticsEnabled()) window.gtag?.('event', eventName, definedParams);
 }

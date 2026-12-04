@@ -1,33 +1,32 @@
 'use client';
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { ShelterAnimalItem } from '@/packages/type/postType';
 import { getShortSidoName } from '@/packages/utils/locationUtils';
 import AbandonedCard from '../base/AbandonedCard';
+import ShelterPagination from './ShelterPagination';
 import AbandonedCardSkeleton from '../skeleton/AbandonedCardSkeleton';
 import AnimalFilterHeader, { AnimalFilterState } from './AnimalFilterHeader';
 import { fetchShelterAnimalData, FetchShelterAnimalDataResult } from '@/lib/client/shelter';
-import { gatherListQuickMatches, type ListQuickFilterId } from '@/lib/shelter/listQuickFilter';
+import { applyListQuickFilter, type ListQuickFilterId } from '@/lib/shelter/listQuickFilter';
 import { QUICK_FILTER_ICONS, QUICK_FILTER_LABEL } from '@/lib/shelter/quickFilterLabels';
 import { sidoLocation } from '@/static/data/sidoLocation';
 import { useSearchAnimal } from '@/hooks/useSearchAnimal';
 import type { SimilarMatch } from '@/lib/search-animal/types';
 import { useLanguage } from '@/lib/i18n/language';
+import { parseShelterUrlFilters, type ShelterSearchParams } from '@/lib/shelter/urlFilters';
 import { trackEvent } from '@/lib/analytics';
 import { searchShelterAnimalsByText, TextSearchError } from '@/lib/client/textSearch';
 import { useAuth } from '@/lib/supabase/auth';
 import {
   MdArrowDropDown,
-  MdCheck,
-  MdChevronLeft,
-  MdChevronRight,
   MdClose,
   MdRefresh,
   MdTune,
 } from 'react-icons/md';
 
 const listingToolbarButtonClass =
-  'inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#dedede] bg-white px-3 text-sm font-bold text-[#332d2a] shadow-sm transition-all hover:border-primary1/50 hover:bg-[#faf8f7] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary1/25';
+  'inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#dedede] bg-white px-3 text-sm font-bold text-[#332d2a] shadow-sm transition-colors motion-reduce:transition-none hover:border-primary1/50 hover:bg-[#faf8f7] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary1/25';
 
 export interface ShelterPostsClientProps {
   initialData: FetchShelterAnimalDataResult;
@@ -48,6 +47,8 @@ interface ShelterListCache {
   pageSize: number;
   scrollY: number;
   imageSearchActive: boolean;
+  aiMode?: 'text' | 'image';
+  unfilteredResults?: ShelterAnimalItem[];
 }
 
 const SHELTER_LIST_CACHE_KEY = 'kkosunnae_shelter_list_cache';
@@ -81,7 +82,6 @@ function readShelterListCache(query: string): ShelterListCache | null {
     }
     return cache;
   } catch {
-    sessionStorage.removeItem(SHELTER_LIST_CACHE_KEY);
     return null;
   }
 }
@@ -167,23 +167,6 @@ type FilterSummaryRemoveKey =
   | 'region'
   | 'receiptDate';
 
-function parseQuickFilterFromSearchParams(
-  raw: string | null,
-): AnimalFilterState['quickFilter'] {
-  if (!raw) return null;
-  if (raw === 'likesHuman' || raw === 'humanDog' || raw === 'humanCat') return 'likesHuman';
-  if (raw === 'gentle' || raw === 'gentleDog' || raw === 'gentleCat') return 'gentle';
-  if (raw === 'nearby' || raw === 'young') return raw;
-  return null;
-}
-
-function parseListQuickFilter(raw: string | null): ListQuickFilterId | null {
-  if (raw === 'recentReg' || raw === 'noticeEnding' || raw === 'birthYear' || raw === 'neutered') {
-    return raw;
-  }
-  return null;
-}
-
 function createFilterSearchParams(
   filters: AnimalFilterState,
   listQuickFilter: ListQuickFilterId | null = null,
@@ -207,17 +190,14 @@ function createFilterSearchParams(
   return params;
 }
 
-function paginationItems(currentPage: number, totalPages: number): Array<number | `ellipsis-${number}`> {
-  if (totalPages <= 4) return Array.from({ length: totalPages }, (_, index) => index + 1);
-  const pages = [...new Set([currentPage, currentPage + 1, totalPages - 1, totalPages]
-    .filter((page) => page >= 1 && page <= totalPages))].sort((a, b) => a - b);
-  const items: Array<number | `ellipsis-${number}`> = [];
-  if (pages[0] > 1) items.push(`ellipsis-${pages[0]}`);
-  pages.forEach((page, index) => {
-    if (index > 0 && page - pages[index - 1] > 1) items.push(`ellipsis-${page}`);
-    items.push(page);
-  });
-  return items;
+function replaceListingUrl(filters: AnimalFilterState, quick: ListQuickFilterId | null) {
+  const url = new URL(window.location.href);
+  for (const key of ['q', 'sex', 'upkind', 'neuter', 'state', 'quickFilter', 'bgnde', 'endde', 'upr_cd', 'orgNm', 'org_nm', 'sort', 'listQuick']) {
+    url.searchParams.delete(key);
+  }
+  createFilterSearchParams(filters, quick).forEach((value, key) => url.searchParams.set(key, value));
+  if (url.href !== window.location.href) window.history.replaceState(null, '', url);
+  return url.searchParams.toString();
 }
 
 const UP_KIND_LABEL: Record<string, string> = {
@@ -327,48 +307,35 @@ export default function ShelterPostsClient({
   const { user } = useAuth();
   const userId = user?.uid;
   const { isEnglish } = useLanguage();
-  const router = useRouter();
-  const pathname = usePathname();
   const searchParams = useSearchParams();
   const cacheReadRef = useRef(false);
-  const skipNextUrlSyncRef = useRef(false);
-  const appliedUrlQueryRef = useRef(false);
+  const appliedUrl = useRef<string | null>(null);
   const [shelterAnimalData, setShelterAnimalData] = useState<ShelterAnimalItem[]>(
     initialData.items
   );
-  const [loading, setLoading] = useState(false);
+  const activeRequest = useRef<AbortController | null>(null);
+  const [request, setRequest] = useState<{ kind: 'list' | 'text' | 'image'; pending: boolean }>({ kind: 'list', pending: false });
+  const loading = request.pending;
+  const textSearchLoading = request.kind === 'text' && loading;
+  const [failedPage, setFailedPage] = useState<number | null>(null);
   const [pageNo, setPageNo] = useState(1);
   const [hasMore, setHasMore] = useState(initialData.hasMore);
   const [totalCount, setTotalCount] = useState(initialData.totalCount);
   const [pageSize, setPageSize] = useState(50);
   const pageSizeRef = useRef(50);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
   /** 기본 축종: 강아지(개) */
   const [filters, setFilters] = useState<AnimalFilterState>(initialFilters);
   const filtersRef = useRef<AnimalFilterState>(filters);
-  const isLoadingMoreRef = useRef(false);
-  const isFilterRequestInProgress = useRef(false);
-  const filterRequestIdRef = useRef(0);
-  const pageNoRef = useRef(pageNo);
-  const hasMoreRef = useRef(hasMore);
-  pageNoRef.current = pageNo;
-  hasMoreRef.current = hasMore;
-
   const [listQuickFilter, setListQuickFilter] = useState<ListQuickFilterId | null>(initialListQuickFilter);
   const listQuickFilterRef = useRef<ListQuickFilterId | null>(initialListQuickFilter);
-  const listQuickNextApiPageRef = useRef(1);
-  const shelterAnimalDataRef = useRef(shelterAnimalData);
-  const loadedInitialRef = useRef(true);
-  const scrollYRef = useRef(0);
+  const lastCompletedView = useRef<ShelterListCache | null>(null);
   const [restoredScrollY, setRestoredScrollY] = useState<number | null>(null);
   const [filterModalOpen, setFilterModalOpen] = useState(false);
-  const [sortOpen, setSortOpen] = useState(false);
   const [imageSearchActive, setImageSearchActive] = useState(false);
   const imageSearchActiveRef = useRef(false);
   const [aiSearchMode, setAiSearchMode] = useState<'text' | 'image' | null>(null);
   const aiSearchModeRef = useRef<'text' | 'image' | null>(null);
   const aiSearchResultsRef = useRef<ShelterAnimalItem[]>([]);
-  const [textSearchLoading, setTextSearchLoading] = useState(false);
   const [textSearchError, setTextSearchError] = useState<string | null>(null);
   const [textSearchRemaining, setTextSearchRemaining] = useState<number | null>(null);
 
@@ -383,30 +350,68 @@ export default function ShelterPostsClient({
     });
   }, [initialData.items.length, initialFilters.upKindCd]);
 
+  const beginRequest = useCallback((kind: 'list' | 'text' | 'image') => {
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    setRequest({ kind, pending: true });
+    setFailedPage(null);
+    setTextSearchError(null);
+    return controller.signal;
+  }, []);
+
+  const finishRequest = useCallback((signal: AbortSignal) => {
+    if (signal.aborted) return;
+    activeRequest.current = null;
+    setRequest((current) => ({ ...current, pending: false }));
+  }, []);
+
+  useEffect(() => () => activeRequest.current?.abort(), []);
+
+  const loadPage = useCallback(async (page: number, scroll = false) => {
+    const signal = beginRequest('list');
+    const size = pageSizeRef.current;
+    const selected = filtersRef.current;
+    const quick = listQuickFilterRef.current;
+    if (page === 1) {
+      setPageNo(1);
+      setShelterAnimalData([]);
+    }
+    try {
+      const result = await fetchShelterAnimalData(page, selected, quick === 'noticeEnding' ? quick : undefined, size, signal);
+      if (signal.aborted) return;
+      setShelterAnimalData(dedupeShelterAnimals(applyListQuickFilter(result.items, quick)));
+      setTotalCount(result.totalCount);
+      setHasMore(result.hasMore);
+      setPageNo(page);
+      if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (error) {
+      if (signal.aborted) return;
+      console.error('입양 공고 조회 실패:', error);
+      setFailedPage(page);
+    } finally {
+      finishRequest(signal);
+    }
+  }, [beginRequest, finishRequest]);
+
   useEffect(() => {
     if (cacheReadRef.current) return;
     cacheReadRef.current = true;
     const cache = readShelterListCache(searchParams.toString());
     if (!cache) return;
 
-    // 같은 마운트 사이클에서 아래 URL 동기화 effect가 빈/이전 쿼리로
-    // 방금 복원한 필터를 초기화하지 않도록 최초 실행을 한 번 건너뛴다.
-    skipNextUrlSyncRef.current = true;
-    loadedInitialRef.current = true;
-    shelterAnimalDataRef.current = cache.items;
+    appliedUrl.current = searchParams.toString();
+    lastCompletedView.current = cache;
     filtersRef.current = cache.filters;
     listQuickFilterRef.current = cache.listQuickFilter;
-    pageNoRef.current = cache.pageNo;
-    hasMoreRef.current = cache.hasMore;
     imageSearchActiveRef.current = cache.imageSearchActive;
-    aiSearchResultsRef.current = cache.imageSearchActive ? cache.items : [];
+    aiSearchResultsRef.current = cache.imageSearchActive ? cache.unfilteredResults ?? cache.items : [];
     setImageSearchActive(cache.imageSearchActive);
     const restoredAiMode = cache.imageSearchActive
-      ? (cache.filters.searchQuery ? 'text' : 'image')
+      ? cache.aiMode ?? (cache.filters.searchQuery ? 'text' : 'image')
       : null;
     aiSearchModeRef.current = restoredAiMode;
     setAiSearchMode(restoredAiMode);
-    scrollYRef.current = cache.scrollY;
     setShelterAnimalData(cache.items);
     setFilters(cache.filters);
     setListQuickFilter(cache.listQuickFilter);
@@ -421,224 +426,69 @@ export default function ShelterPostsClient({
   useEffect(() => {
     const media = window.matchMedia('(max-width: 639px)');
     const applyPageSize = () => {
+      if (request.pending && request.kind !== 'list') return;
       const nextPageSize = media.matches ? 10 : 50;
-      if (pageSizeRef.current === nextPageSize) return;
+      if (pageSizeRef.current === nextPageSize && !activeRequest.current?.signal.aborted) return;
       pageSizeRef.current = nextPageSize;
       setPageSize(nextPageSize);
-      sessionStorage.removeItem(SHELTER_LIST_CACHE_KEY);
       if (imageSearchActiveRef.current) return;
-
-      isFilterRequestInProgress.current = true;
-      setPageNo(1);
-      setShelterAnimalData([]);
-      setLoading(true);
-      void (async () => {
-        try {
-          const result = await fetchShelterAnimalData(1, filtersRef.current, undefined, nextPageSize);
-          setShelterAnimalData(dedupeShelterAnimals(result.items));
-          setHasMore(result.hasMore);
-          setTotalCount(result.totalCount);
-        } catch (error) {
-          console.error('반응형 페이지 크기 적용 실패:', error);
-          setHasMore(false);
-        } finally {
-          setLoading(false);
-          isFilterRequestInProgress.current = false;
-        }
-      })();
+      void loadPage(1);
     };
 
     applyPageSize();
     media.addEventListener('change', applyPageSize);
     return () => media.removeEventListener('change', applyPageSize);
+  }, [loadPage, request.pending, request.kind]);
+
+  useEffect(() => {
+    if (loading || activeRequest.current || failedPage !== null || filters !== filtersRef.current || pageSize !== pageSizeRef.current) return;
+    const cache: ShelterListCache = {
+      version: 7, savedAt: Date.now(), query: window.location.search.slice(1), items: shelterAnimalData,
+      filters, listQuickFilter, pageNo, hasMore, totalCount, pageSize, scrollY: window.scrollY, imageSearchActive,
+      aiMode: aiSearchModeRef.current ?? undefined,
+      unfilteredResults: imageSearchActive && aiSearchResultsRef.current.length > shelterAnimalData.length
+        ? aiSearchResultsRef.current : undefined,
+    };
+    lastCompletedView.current = cache;
+    writeShelterListCache(cache);
+  }, [loading, failedPage, shelterAnimalData, filters, listQuickFilter, pageNo, hasMore, totalCount, pageSize, imageSearchActive]);
+
+  useEffect(() => {
+    const saveScroll = () => {
+      const cache = lastCompletedView.current;
+      if (cache && !activeRequest.current) writeShelterListCache({ ...cache, scrollY: window.scrollY });
+    };
+    window.addEventListener('pagehide', saveScroll);
+    return () => {
+      window.removeEventListener('pagehide', saveScroll);
+      saveScroll();
+    };
   }, []);
 
   useEffect(() => {
-    listQuickFilterRef.current = listQuickFilter;
-  }, [listQuickFilter]);
-
-  useEffect(() => {
-    shelterAnimalDataRef.current = shelterAnimalData;
-  }, [shelterAnimalData]);
-
-  useEffect(() => {
-    filtersRef.current = filters;
-  }, [filters]);
-
-  useEffect(() => {
-    isLoadingMoreRef.current = isLoadingMore;
-  }, [isLoadingMore]);
-
-  const persistListCache = useCallback(() => {
-    writeShelterListCache({
-      version: 7,
-      savedAt: Date.now(),
-      query: searchParams.toString(),
-      items: shelterAnimalDataRef.current,
-      filters: filtersRef.current,
-      listQuickFilter: listQuickFilterRef.current,
-      pageNo: pageNoRef.current,
-      hasMore: hasMoreRef.current,
-      totalCount,
-      pageSize: pageSizeRef.current,
-      scrollY: scrollYRef.current,
-      imageSearchActive: imageSearchActiveRef.current,
-    });
-  }, [searchParams, totalCount]);
-
-  useEffect(() => {
-    const onScroll = () => {
-      scrollYRef.current = window.scrollY;
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      scrollYRef.current = window.scrollY;
-      persistListCache();
-    };
-  }, [persistListCache]);
-
-  useEffect(() => {
     if (!restoredScrollY || restoredScrollY <= 0) return;
-    const firstFrame = requestAnimationFrame(() => {
-      requestAnimationFrame(() => window.scrollTo({ top: restoredScrollY, behavior: 'auto' }));
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => window.scrollTo({ top: restoredScrollY, behavior: 'auto' }));
     });
-    return () => cancelAnimationFrame(firstFrame);
+    return () => cancelAnimationFrame(frame);
   }, [restoredScrollY]);
 
-  useEffect(() => {
-    if (loading || isLoadingMore || isFilterRequestInProgress.current) return;
-    persistListCache();
-  }, [filters, hasMore, isLoadingMore, listQuickFilter, loading, pageNo, persistListCache, shelterAnimalData]);
-
-  const handleFetchShelterAnimalData = useCallback(
-    async (
-      page: number,
-      isInitial = false,
-      currentFilters?: AnimalFilterState,
-    ) => {
-      if (!isInitial) {
-        if (isLoadingMoreRef.current || isFilterRequestInProgress.current) return;
-        isLoadingMoreRef.current = true;
-        setIsLoadingMore(true);
-      }
-
-      try {
-        const filterParams = currentFilters || filtersRef.current;
-        const result = await fetchShelterAnimalData(page, filterParams, undefined, pageSizeRef.current);
-        if (isInitial) {
-          setShelterAnimalData(dedupeShelterAnimals(result.items));
-          setHasMore(result.hasMore);
-          setTotalCount(result.totalCount);
-        } else {
-          setShelterAnimalData((prev) => {
-            const newData = dedupeShelterAnimals([...prev, ...result.items]);
-            setHasMore(result.hasMore);
-            setTotalCount(result.totalCount);
-            return newData;
-          });
-        }
-      } catch (e) {
-        console.error('유기견 보호소 데이터 조회 중 오류 발생:', e);
-        setHasMore(false);
-      } finally {
-        if (!isInitial) {
-          isLoadingMoreRef.current = false;
-          setIsLoadingMore(false);
-        }
-        if (isInitial) {
-          setLoading(false);
-        }
-      }
-    },
-    [],
-  );
-
-  const filterTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
   const handleFilterChange = useCallback((
-    newFilters: AnimalFilterState,
+    next: AnimalFilterState,
     syncUrl = true,
+    quick = listQuickFilterRef.current,
   ) => {
     imageSearchActiveRef.current = false;
+    aiSearchModeRef.current = null;
     setImageSearchActive(false);
-    const prevFilters = filtersRef.current;
-    const isSearchQueryChanged =
-      prevFilters.searchQuery !== newFilters.searchQuery;
-    const snap: AnimalFilterState = {
-      ...newFilters,
-    };
-    filtersRef.current = snap;
-    setFilters(snap);
-
-    if (filterTimeoutRef.current) {
-      clearTimeout(filterTimeoutRef.current);
-      filterTimeoutRef.current = null;
-    }
-
-    const applyFilters = async () => {
-      const requestId = ++filterRequestIdRef.current;
-
-      if (syncUrl) {
-        const nextQuery = createFilterSearchParams(snap, listQuickFilterRef.current).toString();
-        const currentQuery = searchParams.toString();
-        if (nextQuery !== currentQuery) {
-          router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
-        }
-      }
-
-      isFilterRequestInProgress.current = true;
-      setPageNo(1);
-      setShelterAnimalData([]);
-      setHasMore(true);
-      setLoading(true);
-
-      try {
-        if (listQuickFilterRef.current) {
-          listQuickNextApiPageRef.current = 1;
-          const seen = new Set<string>();
-          const yearFull = new Date().getFullYear();
-          const { picked, nextPage, exhausted } = await gatherListQuickMatches(
-            snap,
-            listQuickFilterRef.current,
-            1,
-            seen,
-            yearFull,
-            7,
-            pageSizeRef.current,
-          );
-          if (requestId !== filterRequestIdRef.current) return;
-          listQuickNextApiPageRef.current = nextPage;
-          setShelterAnimalData(dedupeShelterAnimals(picked));
-          setHasMore(!exhausted);
-        } else {
-          const result = await fetchShelterAnimalData(1, snap, undefined, pageSizeRef.current);
-          if (requestId !== filterRequestIdRef.current) return;
-          const items = Array.isArray(result.items) ? result.items : [];
-          setShelterAnimalData(items);
-          setHasMore(result.hasMore ?? false);
-          setTotalCount(result.totalCount);
-        }
-      } catch (e) {
-        if (requestId !== filterRequestIdRef.current) return;
-        console.error('유기견 보호소 데이터 조회 중 오류 발생:', e);
-        setShelterAnimalData([]);
-        setHasMore(false);
-      } finally {
-        if (requestId === filterRequestIdRef.current) {
-          setLoading(false);
-          isFilterRequestInProgress.current = false;
-        }
-      }
-    };
-
-    // 검색어 변경 시 디바운싱 적용, 다른 필터는 즉시 적용
-    if (isSearchQueryChanged) {
-      filterTimeoutRef.current = setTimeout(applyFilters, 500);
-    } else {
-      applyFilters();
-    }
-  }, [pathname, router, searchParams]);
+    setAiSearchMode(null);
+    filtersRef.current = next;
+    setFilters(next);
+    listQuickFilterRef.current = quick;
+    setListQuickFilter(quick);
+    if (syncUrl) appliedUrl.current = replaceListingUrl(next, quick);
+    void loadPage(1);
+  }, [loadPage]);
 
   const handleRemoveFilterSummary = useCallback(
     (removeKey: FilterSummaryRemoveKey) => {
@@ -679,123 +529,40 @@ export default function ShelterPostsClient({
     [handleFilterChange],
   );
 
-  const handleListQuickChange = useCallback((
-    next: ListQuickFilterId | null,
-    syncUrl = true,
-  ) => {
-    imageSearchActiveRef.current = false;
-    setImageSearchActive(false);
-    listQuickFilterRef.current = next;
-    setListQuickFilter(next);
-    const base: AnimalFilterState = {
-      ...filtersRef.current,
-    };
-    setFilters(base);
-
-    if (syncUrl) {
-      const nextQuery = createFilterSearchParams(base, next).toString();
-      const currentQuery = searchParams.toString();
-      if (nextQuery !== currentQuery) {
-        router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
-      }
-    }
-
-    if (next === null) {
-      listQuickNextApiPageRef.current = 1;
-      isFilterRequestInProgress.current = true;
-      setPageNo(1);
-      setShelterAnimalData([]);
-      setHasMore(true);
-      setLoading(true);
-      void (async () => {
-        try {
-          const result = await fetchShelterAnimalData(1, base, undefined, pageSizeRef.current);
-          const items = Array.isArray(result.items) ? result.items : [];
-          setShelterAnimalData(items);
-          setHasMore(result.hasMore ?? false);
-          setTotalCount(result.totalCount);
-        } catch (e) {
-          console.error('유기견 보호소 데이터 조회 중 오류 발생:', e);
-          setShelterAnimalData([]);
-          setHasMore(false);
-        } finally {
-          setLoading(false);
-          isFilterRequestInProgress.current = false;
-        }
-      })();
-      return;
-    }
-
-    if (isFilterRequestInProgress.current) return;
-    isFilterRequestInProgress.current = true;
-    setPageNo(1);
-    setShelterAnimalData([]);
-    setHasMore(true);
-    setLoading(true);
-    void (async () => {
-      try {
-        listQuickNextApiPageRef.current = 1;
-        const seen = new Set<string>();
-        const yearFull = new Date().getFullYear();
-        const { picked, nextPage, exhausted } = await gatherListQuickMatches(
-          base,
-          next,
-          1,
-          seen,
-          yearFull,
-          7,
-          pageSizeRef.current,
-        );
-        listQuickNextApiPageRef.current = nextPage;
-        setShelterAnimalData(picked);
-        setHasMore(!exhausted);
-      } catch (e) {
-        console.error('빠른 필터 목록 조회 실패:', e);
-        setShelterAnimalData([]);
-        setHasMore(false);
-      } finally {
-        setLoading(false);
-        isFilterRequestInProgress.current = false;
-      }
-    })();
-  }, [pathname, router, searchParams]);
-
   const handleImageSearch = useCallback(async (file: File): Promise<boolean> => {
     const sidoCd = filtersRef.current.upr_cd ??
       sidoLocation.items.find((item) => item.SIDO_NAME === filtersRef.current.orgNm)?.SIDO_CD ??
       null;
-    setLoading(true);
-    const matches = await searchWithFile(file, {
-      sidoCd,
-      petType: '',
-    });
-    setLoading(false);
-    if (!matches) return false;
+    const signal = beginRequest('image');
+    try {
+      const matches = await searchWithFile(file, { sidoCd, petType: '' }, signal);
+      if (!matches || signal.aborted) return false;
 
-    const animals = matches
-      .map(similarMatchToShelterAnimal)
-      .filter((animal): animal is ShelterAnimalItem => animal !== null);
-    aiSearchResultsRef.current = dedupeShelterAnimals(animals);
-    imageSearchActiveRef.current = true;
-    setImageSearchActive(true);
-    aiSearchModeRef.current = 'image';
-    setAiSearchMode('image');
-    listQuickFilterRef.current = null;
-    setListQuickFilter(null);
-    setShelterAnimalData(filterAiAnimals(aiSearchResultsRef.current, filtersRef.current, 'image'));
-    setPageNo(1);
-    setHasMore(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    return true;
-  }, [searchWithFile]);
+      const animals = matches
+        .map(similarMatchToShelterAnimal)
+        .filter((animal): animal is ShelterAnimalItem => animal !== null);
+      aiSearchResultsRef.current = dedupeShelterAnimals(animals);
+      imageSearchActiveRef.current = true;
+      setImageSearchActive(true);
+      aiSearchModeRef.current = 'image';
+      setAiSearchMode('image');
+      listQuickFilterRef.current = null;
+      setListQuickFilter(null);
+      setShelterAnimalData(filterAiAnimals(aiSearchResultsRef.current, filtersRef.current, 'image'));
+      setPageNo(1);
+      setHasMore(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return true;
+    } finally {
+      finishRequest(signal);
+    }
+  }, [beginRequest, finishRequest, searchWithFile]);
 
   const handleTextSearch = useCallback(async (query: string): Promise<void> => {
     const normalizedQuery = query.trim();
     if (!normalizedQuery || textSearchLoading) return;
 
-    setTextSearchLoading(true);
-    setTextSearchError(null);
-    setLoading(true);
+    const signal = beginRequest('text');
     try {
       const currentFilters = filtersRef.current;
       const region = currentFilters.orgNm?.trim() ||
@@ -806,7 +573,8 @@ export default function ShelterPostsClient({
       const textResult = await searchShelterAnimalsByText(normalizedQuery, 24, {
         upKindCd,
         region: region || undefined,
-      });
+      }, signal);
+      if (signal.aborted) return;
       const animals = textResult.items;
       if (textResult.usage) setTextSearchRemaining(textResult.usage.remaining);
       const nextFilters = { ...filtersRef.current, searchQuery: normalizedQuery };
@@ -828,20 +596,20 @@ export default function ShelterPostsClient({
       });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
+      if (signal.aborted) return;
       if (error instanceof TextSearchError && error.status === 429) {
         setTextSearchError(isEnglish
           ? 'You have reached today’s search limit. Sign in for up to 30 searches per day.'
           : '오늘의 검색 횟수를 모두 사용했습니다. 로그인하면 하루 30회까지 검색할 수 있어요.');
       } else {
-        setTextSearchError(error instanceof Error
+        setTextSearchError(error instanceof Error && error.message
           ? error.message
-          : (isEnglish ? 'Natural language search failed.' : '자연어 검색에 실패했습니다.'));
+          : (isEnglish ? 'Could not read the search results. Try again.' : '검색 결과를 읽지 못했습니다. 다시 시도해주세요.'));
       }
     } finally {
-      setLoading(false);
-      setTextSearchLoading(false);
+      finishRequest(signal);
     }
-  }, [isEnglish, textSearchLoading]);
+  }, [beginRequest, finishRequest, isEnglish, textSearchLoading]);
 
   const handleAiFilterChange = useCallback((newFilters: AnimalFilterState) => {
     const mode = aiSearchModeRef.current ?? 'text';
@@ -858,141 +626,34 @@ export default function ShelterPostsClient({
     setHasMore(false);
   }, []);
 
-  const handleResetImageSearch = useCallback(async () => {
-    imageSearchActiveRef.current = false;
-    aiSearchModeRef.current = null;
-    setAiSearchMode(null);
+  const handleResetImageSearch = () => {
     aiSearchResultsRef.current = [];
-    setImageSearchActive(false);
     setFilterModalOpen(false);
-    const nextFilters = { ...filtersRef.current, searchQuery: '' };
-    filtersRef.current = nextFilters;
-    setFilters(nextFilters);
-    setTextSearchError(null);
-    setPageNo(1);
-    setShelterAnimalData([]);
-    setHasMore(true);
-    setLoading(true);
-    await handleFetchShelterAnimalData(1, true, nextFilters);
+    handleFilterChange({ ...filtersRef.current, searchQuery: '' }, true, null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [handleFetchShelterAnimalData]);
+  };
 
   useEffect(() => {
-    if (skipNextUrlSyncRef.current) {
-      skipNextUrlSyncRef.current = false;
-      return;
+    const query = searchParams.toString();
+    if (appliedUrl.current === query) return;
+    appliedUrl.current = query;
+    const values: ShelterSearchParams = {};
+    searchParams.forEach((value, key) => { values[key] ??= value; });
+    const next = parseShelterUrlFilters(values);
+    const current = createFilterSearchParams(filtersRef.current, listQuickFilterRef.current);
+    if (current.toString() !== createFilterSearchParams(next.filters, next.listQuickFilter).toString()) {
+      handleFilterChange(next.filters, false, next.listQuickFilter);
     }
+  }, [handleFilterChange, searchParams]);
 
-    const q = searchParams.get('q')?.trim();
-    const sex = searchParams.get('sex');
-    const upkind = searchParams.get('upkind');
-    const neuter = searchParams.get('neuter');
-    const state = searchParams.get('state');
-    const quickFilterRaw = searchParams.get('quickFilter');
-    const parsedQuick = parseQuickFilterFromSearchParams(quickFilterRaw);
-    const listQuickRaw = searchParams.get('listQuick');
-    const parsedListQuick = parseListQuickFilter(listQuickRaw);
-    const uprCd = searchParams.get('upr_cd');
-    const orgNm = searchParams.get('orgNm')?.trim() || searchParams.get('org_nm')?.trim();
-    const bgnde = searchParams.get('bgnde');
-    const endde = searchParams.get('endde');
-    const sort = searchParams.get('sort');
-    const hasUrlFilterParams = Boolean(
-      q || sex || upkind || neuter || state || quickFilterRaw || listQuickRaw || uprCd || orgNm || bgnde || endde || sort,
-    );
-    if (hasUrlFilterParams) appliedUrlQueryRef.current = true;
-    const nextFilters: AnimalFilterState = {
-      sortOrder: sort === 'rescue' ? 'rescue' : 'notice',
-      searchQuery: q ?? '',
-      sexCd: sex === 'M' || sex === 'F' || sex === 'Q' ? sex : null,
-      upKindCd:
-        upkind === '417000' || upkind === '422400' || upkind === '429900'
-          ? upkind
-          : parsedQuick === 'likesHuman' || parsedQuick === 'gentle'
-            ? null
-            : '417000',
-      neuterYn:
-        neuter === 'Y' || neuter === 'N' || neuter === 'U' ? neuter : null,
-      state: state === 'notice' || state === 'protect' ? state : null,
-      quickFilter: parsedQuick,
-      bgnde: bgnde && /^\d{8}$/.test(bgnde) ? bgnde : null,
-      endde: endde && /^\d{8}$/.test(endde) ? endde : null,
-      upr_cd: uprCd && /^\d{7}$/.test(uprCd) ? uprCd : null,
-      orgNm: orgNm || null,
-    };
-    const currentFilters = filtersRef.current;
-    const regularFilterChanged =
-      currentFilters.searchQuery !== nextFilters.searchQuery ||
-      currentFilters.sexCd !== nextFilters.sexCd ||
-      currentFilters.state !== nextFilters.state ||
-      currentFilters.upKindCd !== nextFilters.upKindCd ||
-      currentFilters.neuterYn !== nextFilters.neuterYn ||
-      currentFilters.quickFilter !== nextFilters.quickFilter ||
-      currentFilters.bgnde !== nextFilters.bgnde ||
-      currentFilters.endde !== nextFilters.endde ||
-      currentFilters.upr_cd !== nextFilters.upr_cd ||
-      currentFilters.orgNm !== nextFilters.orgNm;
-    const sortChanged = currentFilters.sortOrder !== nextFilters.sortOrder;
-    const listQuickChanged = listQuickFilterRef.current !== parsedListQuick;
+  const handlePageChange = (nextPage: number) => {
+    if (nextPage < 1 || nextPage === pageNo || activeRequest.current) return;
+    void loadPage(nextPage, true);
+  };
 
-    if (listQuickChanged) {
-      listQuickFilterRef.current = parsedListQuick;
-      setListQuickFilter(parsedListQuick);
-    }
-    if (regularFilterChanged || sortChanged) {
-      handleFilterChange(nextFilters, false);
-    } else if (listQuickChanged) {
-      handleListQuickChange(parsedListQuick, false);
-    }
-  }, [searchParams, handleFilterChange, handleListQuickChange]);
-
-  useEffect(() => {
-    if (loadedInitialRef.current || appliedUrlQueryRef.current) return;
-    loadedInitialRef.current = true;
-    setLoading(true);
-    void handleFetchShelterAnimalData(1, true, filtersRef.current);
-  }, [handleFetchShelterAnimalData]);
-
-  const handlePageChange = useCallback(async (nextPage: number) => {
-    if (nextPage < 1 || nextPage === pageNoRef.current || loading || isFilterRequestInProgress.current) return;
-    isFilterRequestInProgress.current = true;
-    setLoading(true);
-    setShelterAnimalData([]);
-    try {
-      const mode = listQuickFilterRef.current;
-      if (mode) {
-        const { picked, nextPage: followingPage, exhausted } = await gatherListQuickMatches(
-          filtersRef.current,
-          mode,
-          nextPage,
-          new Set<string>(),
-          new Date().getFullYear(),
-          7,
-          pageSizeRef.current,
-        );
-        listQuickNextApiPageRef.current = followingPage;
-        setShelterAnimalData(dedupeShelterAnimals(picked));
-        setHasMore(!exhausted);
-      } else {
-        const result = await fetchShelterAnimalData(nextPage, filtersRef.current, undefined, pageSizeRef.current);
-        setShelterAnimalData(dedupeShelterAnimals(result.items));
-        setHasMore(result.hasMore);
-        setTotalCount(result.totalCount);
-      }
-      setPageNo(nextPage);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (error) {
-      console.error('페이지 이동 중 공고 조회 실패:', error);
-      setHasMore(false);
-    } finally {
-      setLoading(false);
-      isFilterRequestInProgress.current = false;
-    }
-  }, [loading]);
-
+  const searchError = request.kind === 'image' ? imageSearchError : textSearchError;
   const filterSummaryRows = useMemo(() => buildFilterSummaryRows(filters), [filters]);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const visiblePaginationItems = paginationItems(pageNo, totalPages);
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-7xl pb-4 sm:pb-5">
@@ -1008,9 +669,9 @@ export default function ShelterPostsClient({
             imageSearchRemaining={user ? Math.max(0, dailyLimit - (dailyAiUsed ?? 0)) : 0}
             showFilters={false}
           />
-          {(imageSearchError || textSearchError) && (
+          {searchError && (
             <p className="mx-auto w-full max-w-2xl text-center text-sm font-medium text-red-600">
-              {imageSearchError || textSearchError}
+              {searchError}
             </p>
           )}
           {/* 입양 공고: 제목·설명·적용 필터 칩 아래에 빠른 선택 뱃지 */}
@@ -1032,6 +693,7 @@ export default function ShelterPostsClient({
                         type="button"
                         onClick={() => setFilterModalOpen((open) => !open)}
                         className={listingToolbarButtonClass}
+                        aria-controls="shelter-list-filters"
                         aria-expanded={filterModalOpen}
                       >
                         <MdTune className="h-4 w-4" aria-hidden />
@@ -1043,6 +705,7 @@ export default function ShelterPostsClient({
                       type="button"
                       onClick={() => setFilterModalOpen((open) => !open)}
                       className={listingToolbarButtonClass}
+                      aria-controls="shelter-list-filters"
                       aria-expanded={filterModalOpen}
                     >
                       <MdTune className="h-4 w-4" aria-hidden />
@@ -1051,13 +714,15 @@ export default function ShelterPostsClient({
                   )}
                 </div>
                 <div
+                  id="shelter-list-filters"
+                  inert={!filterModalOpen}
                   aria-hidden={!filterModalOpen}
-                  className={`relative basis-full transition-[max-height,max-width,opacity,transform] duration-300 ease-in-out md:basis-auto ${filterModalOpen
+                  className={`relative basis-full transition-[max-height,max-width,opacity,translate] motion-reduce:transition-none duration-300 ease-in-out md:basis-auto ${filterModalOpen
                     ? 'z-[210] max-h-40 translate-y-0 overflow-visible opacity-100 md:max-h-none md:max-w-[48rem] md:translate-x-0 md:translate-y-0'
                     : 'pointer-events-none max-h-0 -translate-y-2 overflow-hidden opacity-0 md:max-h-none md:max-w-0 md:-translate-x-2 md:translate-y-0'
                     }`}
                 >
-                  <div className={`w-full md:w-max ${imageSearchActive ? 'md:max-w-sm' : 'md:max-w-[48rem]'}`}>
+                  {filterModalOpen && <div className={`w-full md:w-max ${imageSearchActive ? 'md:max-w-sm' : 'md:max-w-[48rem]'}`}>
                     <AnimalFilterHeader
                       filters={filters}
                       onFilterChange={imageSearchActive ? handleAiFilterChange : handleFilterChange}
@@ -1068,10 +733,10 @@ export default function ShelterPostsClient({
                       compactFilters
                       aiFilterMode={imageSearchActive ? (aiSearchMode ?? 'text') : undefined}
                     />
-                  </div>
+                  </div>}
                 </div>
                 {filterSummaryRows.length > 0 && (
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="list" aria-label={isEnglish ? 'Applied filters' : '적용된 필터'}>
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label={isEnglish ? 'Applied filters' : '적용된 필터'}>
                     {filterSummaryRows.map((row) => {
                       const chipClass =
                         'inline-flex h-9 max-w-full items-center gap-1.5 rounded-lg border-0 bg-primary1 px-3 text-sm font-medium text-white transition-colors hover:bg-primary2 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary1/30';
@@ -1080,7 +745,7 @@ export default function ShelterPostsClient({
                         const koreanLabel = QUICK_FILTER_LABEL[row.quick];
                         const label = isEnglish ? ENGLISH_FILTER_LABEL[koreanLabel] || koreanLabel : koreanLabel;
                         return (
-                          <button key={row.key} type="button" role="listitem" className={chipClass} aria-label={isEnglish ? `Remove ${label} filter` : `${label} 필터 제거`} onClick={() => handleRemoveFilterSummary(row.removeKey)}>
+                          <button key={row.key} type="button" className={chipClass} aria-label={isEnglish ? `Remove ${label} filter` : `${label} 필터 제거`} onClick={() => handleRemoveFilterSummary(row.removeKey)}>
                             <Icon className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden />
                             <span className="truncate">{label}</span>
                             <MdClose className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden />
@@ -1088,7 +753,7 @@ export default function ShelterPostsClient({
                         );
                       }
                       return (
-                        <button key={row.key} type="button" role="listitem" className={chipClass} aria-label={isEnglish ? `Remove ${ENGLISH_FILTER_LABEL[row.text] || row.text} filter` : `${row.text} 필터 제거`} onClick={() => handleRemoveFilterSummary(row.removeKey)}>
+                        <button key={row.key} type="button" className={chipClass} aria-label={isEnglish ? `Remove ${ENGLISH_FILTER_LABEL[row.text] || row.text} filter` : `${row.text} 필터 제거`} onClick={() => handleRemoveFilterSummary(row.removeKey)}>
                           <span className="truncate">{isEnglish ? ENGLISH_FILTER_LABEL[row.text] || row.text : row.text}</span>
                           <MdClose className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden />
                         </button>
@@ -1097,49 +762,29 @@ export default function ShelterPostsClient({
                   </div>
                 )}
               </div>
-              {!imageSearchActive && <div className={`relative shrink-0 ${sortOpen ? 'z-[210]' : ''}`}>
-                <button
-                  type="button"
-                  onClick={() => setSortOpen((open) => !open)}
-                  aria-haspopup="listbox"
-                  aria-expanded={sortOpen}
-                  className={`${listingToolbarButtonClass} min-w-[112px] justify-between px-2.5 text-xs sm:min-w-[132px] sm:text-sm`}
+              {!imageSearchActive && <div className="relative shrink-0">
+                <select
+                  aria-label={isEnglish ? 'Sort adoption listings' : '공고 정렬'}
+                  value={filters.sortOrder}
+                  onChange={(event) => handleFilterChange({ ...filters, sortOrder: event.target.value === 'rescue' ? 'rescue' : 'notice' })}
+                  className={`${listingToolbarButtonClass} min-w-[112px] cursor-pointer appearance-none pl-2.5 pr-8 text-xs sm:min-w-[132px] sm:text-sm`}
                 >
-                  <span>{filters.sortOrder === 'rescue' ? (isEnglish ? 'Newest rescues' : '구조 최신순') : (isEnglish ? 'Newest notices' : '공고 최신순')}</span>
-                  <MdArrowDropDown className={`h-4 w-4 shrink-0 transition-transform ${sortOpen ? 'rotate-180' : ''}`} aria-hidden />
-                </button>
-                {sortOpen && <>
-                  <button type="button" className="fixed inset-0 z-0 cursor-default" onClick={() => setSortOpen(false)} aria-label={isEnglish ? 'Close sort menu' : '정렬 메뉴 닫기'} />
-                  <div role="listbox" aria-label={isEnglish ? 'Sort adoption listings' : '공고 정렬'} className="absolute right-0 top-full z-10 mt-2 w-full min-w-[160px] overflow-hidden rounded-xl border border-[#dedede] bg-white shadow-[0_8px_24px_rgba(51,45,42,0.14)] divide-y divide-[#ece8e5]">
-                    {(['notice', 'rescue'] as const).map((sortOrder) => {
-                      const selected = filters.sortOrder === sortOrder;
-                      const label = sortOrder === 'notice'
-                        ? (isEnglish ? 'Newest notices' : '공고 최신순')
-                        : (isEnglish ? 'Newest rescues' : '구조 최신순');
-                      return <button
-                        key={sortOrder}
-                        type="button"
-                        role="option"
-                        aria-selected={selected}
-                        onClick={() => {
-                          setSortOpen(false);
-                          handleFilterChange({ ...filters, sortOrder });
-                        }}
-                        className={`flex min-h-10 w-full cursor-pointer items-center gap-3 px-4 py-2 text-left text-sm transition-colors ${selected ? 'bg-primary-soft/60 font-semibold text-primary1' : 'bg-white text-[#332d2a] hover:bg-[#faf8f7]'}`}
-                      >
-                        <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${selected ? 'border-primary1 bg-primary1 text-white' : 'border-[#cfcac7] bg-white'}`}>
-                          {selected && <MdCheck className="h-3.5 w-3.5" aria-hidden />}
-                        </span>
-                        {label}
-                      </button>;
-                    })}
-                  </div>
-                </>}
+                  <option value="notice">{isEnglish ? 'Newest notices' : '공고 최신순'}</option>
+                  <option value="rescue">{isEnglish ? 'Newest rescues' : '구조 최신순'}</option>
+                </select>
+                <MdArrowDropDown className="pointer-events-none absolute right-2.5 top-3 h-4 w-4" aria-hidden />
               </div>}
             </div>
           </div>
 
-          {shelterAnimalData.length === 0 && !loading && !hasMore ? (
+          {failedPage !== null ? (
+            <div className="py-12 text-center text-sm">
+              <p role="alert">{isEnglish ? 'Could not load adoption listings.' : '입양 공고를 불러오지 못했습니다.'}</p>
+              <button type="button" className="mt-3 font-semibold text-primary1" onClick={() => void loadPage(failedPage, failedPage > 1)}>
+                {isEnglish ? 'Try again' : '다시 불러오기'}
+              </button>
+            </div>
+          ) : shelterAnimalData.length === 0 && !loading && !hasMore && pageNo === 1 ? (
             <div className="my-4 rounded-[20px] border border-dashed border-[#d9d0cb] bg-white/70 px-6 py-16 text-center text-[#817873] sm:py-20">
               {isEnglish ? 'No shelter animals found.' : '유기동물 데이터가 없습니다.'}
             </div>
@@ -1147,37 +792,29 @@ export default function ShelterPostsClient({
             <>
               <div className="mx-auto w-full min-w-0 ">
                 {loading && shelterAnimalData.length === 0 ? (
-                  <div
+                  <ul
                     className="grid grid-cols-2 justify-items-stretch gap-2 sm:gap-4 lg:grid-cols-4"
-                    role="list"
                     aria-busy="true"
                     aria-label={isEnglish ? 'Loading adoption listings' : '입양 공고 목록 불러오는 중'}
                   >
                     {Array.from({ length: 12 }).map((_, index) => (
-                      <div key={`skeleton-${index}`} role="listitem" className="min-w-0">
+                      <li key={`skeleton-${index}`} className="min-w-0">
                         <AbandonedCardSkeleton />
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 ) : shelterAnimalData.length > 0 ? (
-                  <>
-                    <div
-                      className="grid grid-cols-2 justify-items-stretch gap-2 sm:gap-4 lg:grid-cols-4"
-                      role="list"
-                      aria-label={isEnglish ? 'Adoption listings' : '입양 공고 목록'}
-                    >
-                      {shelterAnimalData.map((item, index) => (
-                        <div
-                          key={`${item.desertionNo}-${item.noticeNo ?? index}`}
-                          role="listitem"
-                          className="min-w-0"
-                        >
-                          <AbandonedCard shelterAnimal={item} priority={index === 0} aiResult={imageSearchActive} />
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                ) : !loading && hasMore ? (
+                  <ul
+                    className="grid grid-cols-2 justify-items-stretch gap-2 sm:gap-4 lg:grid-cols-4"
+                    aria-label={isEnglish ? 'Adoption listings' : '입양 공고 목록'}
+                  >
+                    {shelterAnimalData.map((item, index) => (
+                      <li key={item.id || `${item.desertionNo ?? ''}:${item.noticeNo ?? ''}`} className="min-w-0">
+                        <AbandonedCard shelterAnimal={item} priority={index === 0} aiResult={imageSearchActive} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : !loading ? (
                   <div className="flex flex-col items-center gap-3 py-10 text-center text-sm text-gray-600 sm:py-14">
                     <p className="max-w-md leading-relaxed">
                       {isEnglish ? 'No matching listings were found on this page.' : '현재 페이지에는 조건에 맞는 공고가 없습니다.'}
@@ -1185,17 +822,9 @@ export default function ShelterPostsClient({
                   </div>
                 ) : null}
               </div>
-              {!imageSearchActive && !loading && totalPages > 1 && <nav className="py-8" aria-label={isEnglish ? 'Adoption listing pages' : '공고 페이지'}>
-                <div className="flex items-center justify-center gap-3 sm:hidden">
-                  <button type="button" disabled={pageNo <= 1} onClick={() => void handlePageChange(pageNo - 1)} className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#eadfd7] bg-white text-xl text-[#5f5752] transition hover:border-primary1/60 hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-40" aria-label={isEnglish ? 'Previous page' : '이전 페이지'}><MdChevronLeft aria-hidden /></button>
-                  <button type="button" disabled={pageNo >= totalPages} onClick={() => void handlePageChange(pageNo + 1)} className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#eadfd7] bg-white text-xl text-[#5f5752] transition hover:border-primary1/60 hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-40" aria-label={isEnglish ? 'Next page' : '다음 페이지'}><MdChevronRight aria-hidden /></button>
-                </div>
-                <div className="hidden items-center justify-center gap-1.5 sm:flex">
-                  <button type="button" disabled={pageNo <= 1} onClick={() => void handlePageChange(pageNo - 1)} className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#eadfd7] bg-white text-xl text-[#5f5752] transition hover:border-primary1/60 hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-40" aria-label={isEnglish ? 'Previous page' : '이전 페이지'}><MdChevronLeft aria-hidden /></button>
-                  {visiblePaginationItems.map((item) => typeof item === 'number' ? <span key={item} aria-current={item === pageNo ? 'page' : undefined} className={`flex h-10 min-w-8 items-center justify-center px-1 text-sm font-bold ${item === pageNo ? 'text-primary1' : 'text-[#817873]'}`}>{item}</span> : <span key={item} className="flex h-10 min-w-5 items-center justify-center text-[#9a918b]" aria-hidden>…</span>)}
-                  <button type="button" disabled={pageNo >= totalPages} onClick={() => void handlePageChange(pageNo + 1)} className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#eadfd7] bg-white text-xl text-[#5f5752] transition hover:border-primary1/60 hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-40" aria-label={isEnglish ? 'Next page' : '다음 페이지'}><MdChevronRight aria-hidden /></button>
-                </div>
-              </nav>}
+              {!imageSearchActive && !loading && totalPages > 1 && (
+                <ShelterPagination page={pageNo} totalPages={totalPages} onChange={handlePageChange} />
+              )}
             </>
           )}
         </div>

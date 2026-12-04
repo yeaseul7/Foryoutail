@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import ModalDialog from '@/packages/components/common/ModalDialog';
+import { useState } from 'react';
 import { MdClose, MdEditNote } from 'react-icons/md';
 import { useLanguage } from '@/lib/i18n/language';
 import FeedbackForm from './FeedbackForm';
@@ -9,20 +10,6 @@ import FeedbackList from './FeedbackList';
 export default function FeedbackPageContent() {
   const { t } = useLanguage();
   const [writeOpen, setWriteOpen] = useState(false);
-
-  useEffect(() => {
-    if (!writeOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setWriteOpen(false);
-    };
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [writeOpen]);
 
   return (
     <div className="mx-auto w-full max-w-4xl py-5 sm:py-10">
@@ -40,14 +27,14 @@ export default function FeedbackPageContent() {
       <FeedbackList />
 
       {writeOpen && (
-        <div className="fixed inset-0 z-[300] flex items-end justify-center bg-black/35 p-0 sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setWriteOpen(false); }}>
-          <div role="dialog" aria-modal="true" aria-label={t('문의 작성', 'Write an inquiry')} className="relative max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-[22px] bg-[#f8f6f4] p-2 shadow-2xl sm:rounded-[22px]">
+        <ModalDialog label={t('문의 작성', 'Write an inquiry')} className="backdrop:bg-black/35 sm:p-4" onDismiss={() => setWriteOpen(false)} dismissOnBackdrop>
+          <div className="relative max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-[22px] bg-[#f8f6f4] p-2 shadow-2xl sm:rounded-[22px]">
             <button type="button" onClick={() => setWriteOpen(false)} className="absolute right-4 top-4 z-10 rounded-full p-2 text-[#817873] transition hover:bg-primary-soft" aria-label={t('닫기', 'Close')}>
               <MdClose className="h-5 w-5" aria-hidden />
             </button>
             <FeedbackForm />
           </div>
-        </div>
+        </ModalDialog>
       )}
     </div>
   );

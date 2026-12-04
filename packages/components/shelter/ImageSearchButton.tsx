@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useFilePreview } from '@/hooks/useFilePreview';
 import Image from 'next/image';
 import { MdClose, MdCloudUpload } from 'react-icons/md';
 import { useLanguage } from '@/lib/i18n/language';
@@ -12,38 +13,49 @@ export default function ImageSearchButton({
 }) {
   const { isEnglish } = useLanguage();
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const { previewUrl: preview, showFile } = useFilePreview();
   const [saving, setSaving] = useState(false);
+
+  const closePopover = () => {
+    setOpen(false);
+    showFile(null);
+  };
+  const dismiss = useEffectEvent(closePopover);
 
   useEffect(() => {
     if (!open) return;
     const close = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(event.target as Node)) dismiss();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !rootRef.current?.contains(document.activeElement)) return;
+      dismiss();
+      triggerRef.current?.focus();
     };
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', escape);
+    };
   }, [open]);
 
-  useEffect(() => () => {
-    if (preview) URL.revokeObjectURL(preview);
-  }, [preview]);
-
   const selectFile = (nextFile: File | null) => {
-    if (!nextFile || !nextFile.type.startsWith('image/')) return;
-    if (preview) URL.revokeObjectURL(preview);
+    if (!nextFile?.type.startsWith('image/') || saving) return;
     setFile(nextFile);
-    setPreview(URL.createObjectURL(nextFile));
+    showFile(nextFile);
   };
 
   const moveToAiSearch = async () => {
-    if (!file) return;
+    if (!file || saving) return;
     setSaving(true);
     try {
       const succeeded = await onSearch(file);
-      if (succeeded) setOpen(false);
+      if (succeeded) closePopover();
     } finally {
       setSaving(false);
     }
@@ -52,8 +64,12 @@ export default function ImageSearchButton({
   return (
     <div ref={rootRef} className="relative shrink-0">
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (open) closePopover();
+          else { showFile(file); setOpen(true); }
+        }}
         aria-label={isEnglish ? 'Search by image' : '이미지로 검색'}
         aria-expanded={open}
         className="flex h-10 w-10 items-center justify-center rounded-full text-primary1 transition hover:bg-primary-soft"
@@ -72,13 +88,14 @@ export default function ImageSearchButton({
         <div className="absolute -right-5 top-full z-[120] mt-3 w-[min(24rem,calc(100vw-2rem))] rounded-[20px] border border-[#eadfd7] bg-white p-5 shadow-[0_18px_50px_rgba(51,45,42,0.16)] sm:right-0">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-bold text-slate-900">{isEnglish ? 'Search with an image' : '이미지로 검색'}</h2>
-            <button type="button" onClick={() => setOpen(false)} aria-label={isEnglish ? 'Close' : '닫기'} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100">
+            <button type="button" onClick={closePopover} aria-label={isEnglish ? 'Close' : '닫기'} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100">
               <MdClose className="h-5 w-5" />
             </button>
           </div>
 
           <button
             type="button"
+            disabled={saving}
             onClick={() => inputRef.current?.click()}
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
@@ -98,7 +115,7 @@ export default function ImageSearchButton({
               </>
             )}
           </button>
-          <input ref={inputRef} type="file" accept="image/*" className="sr-only" onChange={(event) => selectFile(event.target.files?.[0] ?? null)} />
+          <input ref={inputRef} type="file" accept="image/*" hidden aria-label={isEnglish ? 'Choose a pet photo' : '반려동물 사진 선택'} onChange={(event) => selectFile(event.target.files?.[0] ?? null)} />
 
           {file && (
             <button

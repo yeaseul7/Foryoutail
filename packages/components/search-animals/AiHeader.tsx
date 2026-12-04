@@ -57,19 +57,20 @@ export default function AiHeader({
         />
 
         <div className="mx-auto mt-4 grid w-full max-w-[410px] gap-4">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={onFileChange}
+            hidden
+            aria-label={isEnglish ? 'Upload a dog or cat photo' : '강아지 또는 고양이 사진 업로드'}
+          />
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
+            aria-label={isEnglish ? 'Upload a dog or cat photo' : '강아지 또는 고양이 사진 업로드'}
             className="group flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-[1.5rem] border border-dashed border-[#94b9d8] bg-[#edf5ff] text-center transition hover:border-[#4f8ed8] hover:bg-[#e7f1ff]"
           >
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={onFileChange}
-              className="sr-only"
-              aria-label={isEnglish ? 'Upload a dog or cat photo' : '강아지 또는 고양이 사진 업로드'}
-            />
             {previewUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img

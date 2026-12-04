@@ -37,8 +37,10 @@ export default function FeedbackForm() {
         },
         body: JSON.stringify({ category, content, isPublic, website }),
       });
-      const result = await response.json().catch(() => null) as { error?: string } | null;
-      if (!response.ok) throw new Error(result?.error || t('건의를 접수하지 못했습니다.', 'Could not submit feedback.'));
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        throw new Error(result?.error || t('건의를 접수하지 못했습니다.', 'Could not submit feedback.'));
+      }
       setSubmitted(true);
       setContent('');
       window.dispatchEvent(new Event('feedback-submitted'));

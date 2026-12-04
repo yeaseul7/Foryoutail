@@ -72,8 +72,17 @@ export default function ShelterDirectory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const initializedRef = useRef(false);
+  const searchRequest = useRef<AbortController | null>(null);
+  const districtRequest = useRef<AbortController | null>(null);
 
-  const load = useCallback(async (nextPage: number, keyword: string, uprCd: string, districtName: string, status: string, currentLocation = locationRef.current) => {
+  const startSearch = useCallback(() => {
+    searchRequest.current?.abort();
+    searchRequest.current = new AbortController();
+    setLocating(false);
+    return searchRequest.current.signal;
+  }, []);
+
+  const load = useCallback(async (nextPage: number, keyword: string, uprCd: string, districtName: string, status: string, currentLocation = locationRef.current, signal = startSearch()) => {
     setLoading(true);
     setError('');
     try {
@@ -84,23 +93,33 @@ export default function ShelterDirectory() {
       if (status) params.set('protected_status', status);
       params.set('lat', String(currentLocation.lat));
       params.set('lng', String(currentLocation.lng));
-      const response = await fetch(`/api/shelter-info?${params}`, { cache: 'no-store' });
-      const body = await response.json().catch(() => null) as ShelterInfoResponse | null;
-      if (!response.ok) throw new Error(body?.error || t('보호소를 불러오지 못했습니다.', 'Could not load shelters.'));
-      setItems(body?.response?.body?.items?.item ?? []);
-      setTotalCount(body?.response?.body?.totalCount ?? 0);
+      const response = await fetch(`/api/shelter-info?${params}`, { cache: 'no-store', signal });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as ShelterInfoResponse | null;
+        throw new Error(body?.error || t('보호소를 불러오지 못했습니다.', 'Could not load shelters.'));
+      }
+      const body = await response.json() as ShelterInfoResponse;
+      if (signal.aborted) return;
+      setItems(body.response?.body?.items?.item ?? []);
+      setTotalCount(body.response?.body?.totalCount ?? 0);
       setPage(nextPage);
     } catch (loadError) {
+      if (signal.aborted) return;
       setItems([]);
       setTotalCount(0);
       setError(loadError instanceof Error ? loadError.message : t('보호소를 불러오지 못했습니다.', 'Could not load shelters.'));
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }, [t]);
+  }, [startSearch, t]);
+
+  useEffect(() => () => {
+    searchRequest.current?.abort();
+    districtRequest.current?.abort();
+  }, []);
 
   useEffect(() => {
-    if (initializedRef.current) return;
+    if (initializedRef.current && !searchRequest.current?.signal.aborted) return;
     initializedRef.current = true;
     try {
       const raw = sessionStorage.getItem(SHELTER_DIRECTORY_CACHE_KEY);
@@ -149,14 +168,31 @@ export default function ShelterDirectory() {
   };
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
-  const selectNearbyRegion = async (currentLocation: { lat: number; lng: number }) => {
+  const changeRegion = (code: string) => {
+    districtRequest.current?.abort();
+    setRegion(code);
+    setDistrict('');
+    setDistricts([]);
+    if (!code) return;
+    const controller = new AbortController();
+    districtRequest.current = controller;
+    void fetch(`/api/shelter-info?districts=1&upr_cd=${encodeURIComponent(code)}`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const body = await response.json() as ShelterInfoResponse;
+        if (!controller.signal.aborted) setDistricts(body.districts ?? []);
+      })
+      .catch(() => { /* 시군구 조회 실패 시 시도 단위 결과를 유지한다. */ });
+  };
+
+  const selectNearbyRegion = async (currentLocation: { lat: number; lng: number }, signal: AbortSignal) => {
     const params = new URLSearchParams({
       pageNo: '1',
       numOfRows: '1',
       lat: String(currentLocation.lat),
       lng: String(currentLocation.lng),
     });
-    const response = await fetch(`/api/shelter-info?${params}`, { cache: 'no-store' });
+    const response = await fetch(`/api/shelter-info?${params}`, { cache: 'no-store', signal });
     if (!response.ok) return '';
     const body = await response.json().catch(() => null) as ShelterInfoResponse | null;
     const nearbyShelter = body?.response?.body?.items?.item?.[0];
@@ -176,16 +212,7 @@ export default function ShelterDirectory() {
             {[{ SIDO_CD: '', SIDO_NAME: t('전국', 'All Korea') }, ...sidoLocation.items].map((sido) => {
               const selected = region === sido.SIDO_CD;
               return <button key={sido.SIDO_CD || 'all'} type="button" aria-pressed={selected} onClick={() => {
-                setRegion(sido.SIDO_CD);
-                setDistrict('');
-                if (sido.SIDO_CD) {
-                  void fetch(`/api/shelter-info?districts=1&upr_cd=${sido.SIDO_CD}`)
-                    .then((response) => response.json() as Promise<ShelterInfoResponse>)
-                    .then((body) => setDistricts(body.districts ?? []))
-                    .catch(() => setDistricts([]));
-                } else {
-                  setDistricts([]);
-                }
+                changeRegion(sido.SIDO_CD);
                 void load(1, appliedQuery, sido.SIDO_CD, '', protectedStatus);
               }} className={`rounded-full border px-2.5 py-1.5 text-xs font-bold transition sm:px-3.5 sm:py-2 sm:text-sm ${selected ? 'border-primary1 bg-primary1 text-white' : 'border-[#eadfd7] bg-white text-[#5f5752] hover:border-primary1/40 hover:bg-primary-soft'}`}>{sido.SIDO_CD ? shortSidoName(sido.SIDO_NAME) : sido.SIDO_NAME}</button>;
             })}
@@ -234,44 +261,28 @@ export default function ShelterDirectory() {
         disabled={locating}
         onClick={() => {
           if (!navigator.geolocation) {
-            setRegion('');
-            setDistrict('');
-            setDistricts([]);
+            changeRegion('');
             void load(1, appliedQuery, '', '', protectedStatus);
             return;
           }
+          const signal = startSearch();
           setLocating(true);
           navigator.geolocation.getCurrentPosition(
             async (position) => {
+              if (signal.aborted) return;
               const nextLocation = { lat: position.coords.latitude, lng: position.coords.longitude };
+              const nearbyRegion = await selectNearbyRegion(nextLocation, signal).catch(() => '');
+              if (signal.aborted) return;
               locationRef.current = nextLocation;
-              try {
-                const nearbyRegion = await selectNearbyRegion(nextLocation);
-                setRegion(nearbyRegion);
-                setDistrict('');
-                if (nearbyRegion) {
-                  void fetch(`/api/shelter-info?districts=1&upr_cd=${nearbyRegion}`)
-                    .then((response) => response.json() as Promise<ShelterInfoResponse>)
-                    .then((body) => setDistricts(body.districts ?? []))
-                    .catch(() => setDistricts([]));
-                } else {
-                  setDistricts([]);
-                }
-                await load(1, appliedQuery, nearbyRegion, '', protectedStatus, nextLocation);
-              } catch {
-                setRegion('');
-                setDistrict('');
-                setDistricts([]);
-                await load(1, appliedQuery, '', '', protectedStatus, nextLocation);
-              } finally {
-                setLocating(false);
-              }
+              changeRegion(nearbyRegion);
+              await load(1, appliedQuery, nearbyRegion, '', protectedStatus, nextLocation, signal);
+              if (!signal.aborted) setLocating(false);
             },
-            () => {
-              setRegion('');
-              setDistrict('');
-              setDistricts([]);
-              void load(1, appliedQuery, '', '', protectedStatus).finally(() => setLocating(false));
+            async () => {
+              if (signal.aborted) return;
+              changeRegion('');
+              await load(1, appliedQuery, '', '', protectedStatus, locationRef.current, signal);
+              if (!signal.aborted) setLocating(false);
             },
             { enableHighAccuracy: true, timeout: 10000 },
           );

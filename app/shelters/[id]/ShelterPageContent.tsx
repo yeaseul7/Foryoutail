@@ -11,6 +11,7 @@ import type { ShelterInfoItem } from '@/packages/type/shelterTyps';
 import type { ShelterAnimalItem } from '@/packages/type/postType';
 import AbandonedCard from '@/packages/components/base/AbandonedCard';
 import { closedDayLabel } from '@/lib/i18n/animal-labels';
+import { trackEvent } from '@/lib/analytics';
 
 export default function ShelterPageContent({ shelter, noticeAnimalCount, protectedAnimalCount, animals, currentPage, totalPages }: { shelter: ShelterInfoItem; noticeAnimalCount: number; protectedAnimalCount: number; animals: ShelterAnimalItem[]; currentPage: number; totalPages: number }) {
   const { isEnglish, t } = useLanguage();
@@ -60,7 +61,13 @@ export default function ShelterPageContent({ shelter, noticeAnimalCount, protect
             </div>}
             {phone && <div className="grid grid-cols-[72px_1fr] gap-2 sm:grid-cols-[88px_1fr] sm:gap-3">
               <dt className="font-semibold text-[#817873]">{t('전화번호', 'Phone')}</dt>
-              <dd>{callable ? <a href={`tel:${dialNumber}`} className="font-bold text-primary1 underline decoration-primary1/30 underline-offset-2">{phone}</a> : <span className="font-medium text-[#332d2a]">{phone}</span>}</dd>
+              <dd>{callable ? (
+                <a
+                  href={`tel:${dialNumber}`}
+                  onClick={() => trackEvent('click_adoption_phone', { source_page: 'shelter_detail' })}
+                  className="font-bold text-primary1 underline decoration-primary1/30 underline-offset-2"
+                >{phone}</a>
+              ) : <span className="font-medium text-[#332d2a]">{phone}</span>}</dd>
             </div>}
           </dl>
         </section>

@@ -129,29 +129,25 @@ export default function AnimalFilterHeader({
   const { isEnglish } = useLanguage();
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [dateRangeOpen, setDateRangeOpen] = useState(false);
-  const [sidoList, setSidoList] = useState<SidoItem[]>([]);
-  const [textQuery, setTextQuery] = useState(filters.searchQuery);
+  const [sidoList, setSidoList] = useState<SidoItem[]>(sidoLocation.items);
+  const [draft, setDraft] = useState({ applied: filters.searchQuery, text: filters.searchQuery });
+  if (draft.applied !== filters.searchQuery) {
+    setDraft({ applied: filters.searchQuery, text: filters.searchQuery });
+  }
+  const textQuery = draft.text;
   const [searchMode, setSearchMode] = useState<'general' | 'ai'>('general');
 
   useEffect(() => {
-    queueMicrotask(() => setTextQuery(filters.searchQuery));
-  }, [filters.searchQuery]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    queueMicrotask(() => {
-      try {
-        const raw = localStorage.getItem('sido_data');
-        if (!raw) {
-          setSidoList(sidoLocation.items ?? []);
-          return;
-        }
-        const parsed = JSON.parse(raw) as SidoItem[];
-        setSidoList(Array.isArray(parsed) && parsed.length > 0 ? parsed : sidoLocation.items ?? []);
-      } catch {
-        setSidoList(sidoLocation.items ?? []);
+    try {
+      const raw = localStorage.getItem('sido_data');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as SidoItem[];
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        queueMicrotask(() => setSidoList(parsed));
       }
-    });
+    } catch {
+      // 저장소에 접근할 수 없으면 기본 시도 목록을 사용한다.
+    }
   }, []);
 
   useEffect(() => {
@@ -323,7 +319,7 @@ export default function AnimalFilterHeader({
                 aria-label={isEnglish ? 'Dogs' : '강아지'}
                 title={isEnglish ? 'Dogs' : '강아지'}
                 onClick={() => handleFilterChange('upKindCd', '417000')}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-[14px] border bg-white transition-all active:translate-y-0.5 active:shadow-sm ${!filters.upKindCd || filters.upKindCd === '417000' ? 'border-primary1/60 text-primary1 shadow-[0_3px_0_rgba(255,90,72,0.28),0_6px_12px_rgba(51,45,42,0.10)]' : 'border-[#eadfd7] text-[#9a918b] shadow-[0_3px_0_#ddd3cd,0_6px_12px_rgba(51,45,42,0.08)]'}`}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-[14px] border bg-white transition-[translate,color,border-color,box-shadow] motion-reduce:transition-none motion-safe:active:translate-y-0.5 active:shadow-sm ${!filters.upKindCd || filters.upKindCd === '417000' ? 'border-primary1/60 text-primary1 shadow-[0_3px_0_rgba(255,90,72,0.28),0_6px_12px_rgba(51,45,42,0.10)]' : 'border-[#eadfd7] text-[#9a918b] shadow-[0_3px_0_#ddd3cd,0_6px_12px_rgba(51,45,42,0.08)]'}`}
               >
                 <Image src="/static/images/findme-dog.png" alt="" width={32} height={32} className="h-7 w-7 object-contain sm:h-8 sm:w-8" />
                 <span>{isEnglish ? 'Dogs' : '강아지'}</span>
@@ -335,7 +331,7 @@ export default function AnimalFilterHeader({
                 aria-label={isEnglish ? 'Cats' : '고양이'}
                 title={isEnglish ? 'Cats' : '고양이'}
                 onClick={() => handleFilterChange('upKindCd', '422400')}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-[14px] border bg-white transition-all active:translate-y-0.5 active:shadow-sm ${filters.upKindCd === '422400' ? 'border-primary1/60 text-primary1 shadow-[0_3px_0_rgba(255,90,72,0.28),0_6px_12px_rgba(51,45,42,0.10)]' : 'border-[#eadfd7] text-[#9a918b] shadow-[0_3px_0_#ddd3cd,0_6px_12px_rgba(51,45,42,0.08)]'}`}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-[14px] border bg-white transition-[translate,color,border-color,box-shadow] motion-reduce:transition-none motion-safe:active:translate-y-0.5 active:shadow-sm ${filters.upKindCd === '422400' ? 'border-primary1/60 text-primary1 shadow-[0_3px_0_rgba(255,90,72,0.28),0_6px_12px_rgba(51,45,42,0.10)]' : 'border-[#eadfd7] text-[#9a918b] shadow-[0_3px_0_#ddd3cd,0_6px_12px_rgba(51,45,42,0.08)]'}`}
               >
                 <Image src="/static/images/findme-cat.png" alt="" width={32} height={32} className="h-7 w-7 object-contain sm:h-8 sm:w-8" />
                 <span>{isEnglish ? 'Cats' : '고양이'}</span>
@@ -347,7 +343,7 @@ export default function AnimalFilterHeader({
                 aria-label={isEnglish ? 'Other animals' : '기타 축종'}
                 title={isEnglish ? 'Other animals' : '기타 축종'}
                 onClick={() => handleFilterChange('upKindCd', '429900')}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-[14px] border bg-white transition-all active:translate-y-0.5 active:shadow-sm ${filters.upKindCd === '429900' ? 'border-primary1/60 text-primary1 shadow-[0_3px_0_rgba(255,90,72,0.28),0_6px_12px_rgba(51,45,42,0.10)]' : 'border-[#eadfd7] text-[#9a918b] shadow-[0_3px_0_#ddd3cd,0_6px_12px_rgba(51,45,42,0.08)]'}`}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-[14px] border bg-white transition-[translate,color,border-color,box-shadow] motion-reduce:transition-none motion-safe:active:translate-y-0.5 active:shadow-sm ${filters.upKindCd === '429900' ? 'border-primary1/60 text-primary1 shadow-[0_3px_0_rgba(255,90,72,0.28),0_6px_12px_rgba(51,45,42,0.10)]' : 'border-[#eadfd7] text-[#9a918b] shadow-[0_3px_0_#ddd3cd,0_6px_12px_rgba(51,45,42,0.08)]'}`}
               >
                 <Image src="/static/images/findme-other-animals.png" alt="" width={32} height={32} className="h-7 w-7 object-contain sm:h-8 sm:w-8" />
                 <span>{isEnglish ? 'Other' : '기타 축종'}</span>
@@ -370,7 +366,7 @@ export default function AnimalFilterHeader({
             <input
               type="text"
               value={textQuery}
-              onChange={(event) => setTextQuery(event.target.value)}
+              onChange={(event) => setDraft({ applied: filters.searchQuery, text: event.target.value })}
               placeholder={searchMode === 'ai'
                 ? (isEnglish ? 'Search with AI' : 'AI로 검색해보세요')
                 : (isEnglish ? 'Search breed, shelter, or features' : '품종, 보호소, 특징을 검색해보세요')}

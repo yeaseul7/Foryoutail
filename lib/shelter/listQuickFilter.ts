@@ -1,8 +1,4 @@
-import {
-  fetchShelterAnimalData,
-  isShelterAnimalListable,
-  type AnimalFilterState,
-} from '@/lib/client/shelter';
+import { isShelterAnimalListable } from '@/lib/client/shelter';
 import type { ShelterAnimalItem } from '@/packages/type/postType';
 
 export type ListQuickFilterId = 'birthYear' | 'noticeEnding' | 'recentReg' | 'neutered';
@@ -62,33 +58,8 @@ export function matchListQuickFilter(
   }
 }
 
-/**
- * 한 번의 API 호출(약 100건) 결과에서 리스트 빠른 필터에 맞는 항목만 골라 반환합니다.
- * 스크롤 시 `startPage`만 올려 같은 방식으로 이어 붙입니다. `seenIds`로 중복을 막습니다.
- */
-export async function gatherListQuickMatches(
-  baseFilters: AnimalFilterState,
-  mode: ListQuickFilterId,
-  startPage: number,
-  seenIds: Set<string>,
-  yearFull: number,
-  recentWindowDays: number,
-  pageSize = 50,
-): Promise<{ picked: ShelterAnimalItem[]; nextPage: number; exhausted: boolean }> {
-  const filters: AnimalFilterState = { ...baseFilters };
-  const { items, hasMore } = await fetchShelterAnimalData(
-    startPage,
-    filters,
-    mode === 'noticeEnding' ? 'noticeEnding' : undefined,
-    pageSize,
-  );
-  const picked: ShelterAnimalItem[] = [];
-  for (const it of items) {
-    const id = it.desertionNo?.trim();
-    if (!id || seenIds.has(id)) continue;
-    if (!matchListQuickFilter(it, mode, { yearFull, recentWindowDays })) continue;
-    seenIds.add(id);
-    picked.push(it);
-  }
-  return { picked, nextPage: startPage + 1, exhausted: !hasMore };
+export function applyListQuickFilter(items: ShelterAnimalItem[], mode: ListQuickFilterId | null) {
+  if (!mode) return items;
+  const options = { yearFull: new Date().getFullYear(), recentWindowDays: 7 };
+  return items.filter((item) => matchListQuickFilter(item, mode, options));
 }

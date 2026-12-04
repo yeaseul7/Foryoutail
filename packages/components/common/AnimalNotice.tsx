@@ -5,6 +5,7 @@ import { ShelterAnimalItem } from "@/packages/type/postType";
 import { FaPaw } from "react-icons/fa";
 import { useLanguage } from '@/lib/i18n/language';
 import { closedDayLabel } from '@/lib/i18n/animal-labels';
+import { trackEvent } from '@/lib/analytics';
 
 function PhoneNumber({ value }: { value: string }) {
     const phone = value.trim();
@@ -12,7 +13,11 @@ function PhoneNumber({ value }: { value: string }) {
     const callable = !phone.includes('*') && dialNumber.length >= 3;
     if (!callable) return <span className="text-sm text-gray-900">{phone}</span>;
     return (
-        <a href={`tel:${dialNumber}`} className="text-sm font-semibold text-primary1 underline decoration-primary1/30 underline-offset-2 hover:decoration-primary1">
+        <a
+            href={`tel:${dialNumber}`}
+            onClick={() => trackEvent('click_adoption_phone', { source_page: 'animal_detail' })}
+            className="text-sm font-semibold text-primary1 underline decoration-primary1/30 underline-offset-2 hover:decoration-primary1"
+        >
             {phone}
         </a>
     );

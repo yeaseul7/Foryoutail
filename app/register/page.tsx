@@ -16,51 +16,11 @@ export default function RegisterPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const hasCompletedSupabaseProfile = async (id: string): Promise<boolean> => {
-    const response = await fetch(
-      `/api/supabase/users/sync?id=${encodeURIComponent(id)}`,
-      {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-        },
-      },
-    );
-
-    if (!response.ok) {
-      const body = (await response.json().catch(() => null)) as
-        | { error?: string }
-        | null;
-      throw new Error(body?.error || 'Supabase 사용자 조회에 실패했습니다.');
-    }
-
-    const body = (await response.json()) as { hasCompletedProfile?: boolean };
-    return body.hasCompletedProfile === true;
-  };
-
   useEffect(() => {
     if (!authLoading && !user) {
-      router.push('/');
+      router.replace('/');
     }
   }, [user, authLoading, router]);
-
-  useEffect(() => {
-    if (user?.email) {
-      const checkIfAlreadyRegistered = async () => {
-        if (!user) return;
-        try {
-          const hasCompletedProfile = await hasCompletedSupabaseProfile(user.uid);
-          if (hasCompletedProfile) {
-            router.push('/');
-          }
-        } catch (error) {
-          console.error('사용자 정보 확인 중 오류:', error);
-        }
-      };
-
-      checkIfAlreadyRegistered();
-    }
-  }, [user, router]);
 
   const validateProfileStep = () => {
     setError('');
@@ -139,10 +99,11 @@ export default function RegisterPage() {
 
         <form onSubmit={handleFormSubmit} className="space-y-6">
           <div>
-            <label className="block mb-2 text-sm font-medium text-text1">
+            <label htmlFor="profile-name" className="block mb-2 text-sm font-medium text-text1">
               {t('프로필 이름', 'Profile name')} <span className="text-red-500">*</span>
             </label>
             <input
+              id="profile-name"
               type="text"
               value={profileName}
               onChange={(e) => setProfileName(e.target.value)}
@@ -153,11 +114,12 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="block mb-2 text-sm font-medium text-text1">
+            <label htmlFor="profile-email" className="block mb-2 text-sm font-medium text-text1">
               {t('이메일', 'Email')}
             </label>
             <div className="relative">
               <input
+                id="profile-email"
                 type="email"
                 value={user.email || ''}
                 disabled

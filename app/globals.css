@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+body:has(dialog:modal) {
+  overflow: hidden;
+}
+
 :root {
   --color-primary: #f45f4a;
   --color-primary-soft-value: #fff0ec;

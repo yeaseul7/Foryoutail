@@ -7,7 +7,7 @@ import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { FaCheck, FaGear, FaHeart, FaPen, FaRegComment, FaRegHeart, FaTableCellsLarge, FaXmark } from 'react-icons/fa6';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useLanguage } from '@/lib/i18n/language';
-import { useAuth } from '@/lib/supabase/auth';
+import { type AppAuthUser, useAuth } from '@/lib/supabase/auth';
 import { loadSupabaseBrowserConfig, supabase } from '@/lib/supabase/client';
 import PageFooter from '@/packages/components/base/PageFooter';
 import Loading from '@/packages/components/base/Loading';
@@ -63,54 +63,58 @@ function profileStoragePath(url: string | null, userId: string): string | null {
   }
 }
 
+async function readProfilePosts(userId: string, signal: AbortSignal): Promise<ProfilePost[]> {
+  if (!(await loadSupabaseBrowserConfig()) || signal.aborted) return [];
+  const { data, error } = await supabase.from('posts')
+    .select('id, slug, title, main_image_url, likes_count, comment_count')
+    .eq('author_id', userId)
+    .order('created_at', { ascending: false })
+    .abortSignal(signal);
+  if (error) throw error;
+  return (data ?? []) as ProfilePost[];
+}
+
 export default function MyPage() {
   const router = useRouter();
-  const { user, loading, logout, updateUserProfile } = useAuth();
+  const { user, loading } = useAuth();
+  useEffect(() => {
+    if (!loading && !user) router.replace('/');
+  }, [loading, router, user]);
+  if (loading || !user) return <main className="page-container-full"><PageTemplate><Loading /></PageTemplate></main>;
+  return <MyProfile key={user.uid} user={user} />;
+}
+
+function MyProfile({ user }: { user: AppAuthUser }) {
+  const router = useRouter();
+  const { logout, updateUserProfile } = useAuth();
   const { photoURL, nickname } = useUserProfile();
   const { t } = useLanguage();
   const menuRef = useRef<HTMLDivElement>(null);
   const profileInputRef = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState<'posts' | 'likes'>('posts');
-  const [posts, setPosts] = useState<ProfilePost[]>([]);
-  const [postsLoading, setPostsLoading] = useState(true);
+  const [postList, setPostList] = useState<ProfilePost[] | 'error' | null>(null);
+  const posts = Array.isArray(postList) ? postList : [];
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const [savedName, setSavedName] = useState<string | null>(null);
   const [namePending, setNamePending] = useState(false);
-  const [postsError, setPostsError] = useState(false);
   const [savedPhoto, setSavedPhoto] = useState<string | null>(null);
   const [photoPending, setPhotoPending] = useState(false);
 
+  const userId = user.uid;
   useEffect(() => {
-    if (!loading && !user) router.replace('/');
-  }, [loading, router, user]);
-
-  useEffect(() => {
-    if (!user) return;
-    let active = true;
-    void (async () => {
-      setPostsLoading(true);
-      setPostsError(false);
-      try {
-        if (!(await loadSupabaseBrowserConfig())) return;
-        const { data, error } = await supabase
-          .from('posts')
-          .select('id, slug, title, main_image_url, likes_count, comment_count')
-          .eq('author_id', user.uid)
-          .order('created_at', { ascending: false });
-        if (error) throw error;
-        if (active) setPosts((data ?? []) as ProfilePost[]);
-      } catch (error) {
-        console.error('내 게시글 조회 실패:', error);
-        if (active) setPostsError(true);
-      } finally {
-        if (active) setPostsLoading(false);
-      }
-    })();
-    return () => { active = false; };
-  }, [user]);
+    const controller = new AbortController();
+    readProfilePosts(userId, controller.signal).then((rows) => {
+      if (!controller.signal.aborted) setPostList(rows);
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      console.error('내 게시글 조회 실패:', error);
+      setPostList('error');
+    });
+    return () => controller.abort();
+  }, [userId]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -147,7 +151,7 @@ export default function MyPage() {
   const updateProfilePhoto = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file || photoPending || !user) return;
+    if (!file || photoPending) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       window.alert(t('JPG, PNG, WebP 이미지만 사용할 수 있습니다.', 'Only JPG, PNG, and WebP images are supported.'));
       return;
@@ -200,8 +204,6 @@ export default function MyPage() {
     }
   };
 
-  if (loading || !user) return <main className="page-container-full"><PageTemplate><Loading /></PageTemplate></main>;
-
   const displayName = savedName || nickname || user.displayName || user.email?.split('@')[0] || t('사용자', 'User');
   const displayPhoto = savedPhoto || photoURL;
 
@@ -217,7 +219,7 @@ export default function MyPage() {
               <span className="absolute bottom-0 right-0 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#332d2a] text-[11px] text-white shadow-sm sm:h-8 sm:w-8" aria-hidden><FaPen /></span>
               {photoPending && <span className="absolute inset-0 z-20 flex items-center justify-center rounded-full bg-black/30 text-xs font-bold text-white">{t('저장 중', 'Saving')}</span>}
             </button>
-            <input ref={profileInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void updateProfilePhoto(event)} className="sr-only" />
+            <input ref={profileInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void updateProfilePhoto(event)} hidden aria-label={t('프로필 사진 선택', 'Choose profile photo')} />
             <div className="min-w-0 flex-1">
               {editingName ? <div className="flex max-w-sm items-center gap-1.5">
                 <input value={nameDraft} onChange={(event) => setNameDraft(event.target.value.slice(0, 30))} onKeyDown={(event) => { if (event.key === 'Enter') void saveNickname(); if (event.key === 'Escape') setEditingName(false); }} maxLength={30} autoFocus aria-label={t('닉네임', 'Nickname')} className="min-w-0 flex-1 border-b border-primary1 bg-transparent py-1 text-xl font-extrabold text-[#332d2a] outline-none sm:text-2xl" />
@@ -244,7 +246,7 @@ export default function MyPage() {
             <button type="button" onClick={() => setTab('likes')} className={`flex items-center justify-center gap-2 border-t-2 py-4 text-sm font-bold ${tab === 'likes' ? '-mt-px border-[#332d2a] text-[#332d2a]' : '-mt-px border-transparent text-[#9a918b]'}`}><FaHeart aria-hidden />{t('찜한 동물', 'Saved animals')}</button>
           </div>
 
-          {tab === 'posts' && (postsLoading ? <Loading /> : postsError ? <p className="py-16 text-center text-sm text-alert">{t('게시글을 불러오지 못했습니다.', 'Could not load posts.')}</p> : posts.length === 0 ? <p className="py-16 text-center text-sm text-[#817873]">{t('작성한 게시글이 없습니다.', 'No posts yet.')}</p> : <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 sm:gap-2">
+          {tab === 'posts' && (postList === null ? <Loading /> : postList === 'error' ? <p className="py-16 text-center text-sm text-alert">{t('게시글을 불러오지 못했습니다.', 'Could not load posts.')}</p> : posts.length === 0 ? <p className="py-16 text-center text-sm text-[#817873]">{t('작성한 게시글이 없습니다.', 'No posts yet.')}</p> : <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 sm:gap-2">
             {posts.map((post) => <Link key={post.id} href={`/community/${post.slug}`} className="group relative aspect-square overflow-hidden bg-[#f5f2ef]">
               {post.main_image_url ? <Image src={post.main_image_url} alt="" fill sizes="(max-width: 640px) 50vw, 320px" className="object-cover transition duration-200 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center p-4 text-center text-sm font-bold text-[#817873]">{post.title}</div>}
               <div className={`absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 px-3 pb-3 pt-10 ${post.main_image_url ? 'bg-gradient-to-t from-black/75 to-transparent text-white' : 'text-[#5f5752]'}`}>

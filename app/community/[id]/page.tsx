@@ -7,7 +7,7 @@ import PageTemplate from '@/packages/components/base/PageTemplate';
 import { formatCommunityPostDate } from '@/packages/utils/communityDate';
 import CommunityPostActions from './CommunityPostActions';
 import CommunityComments from './CommunityComments';
-import CommunityPostEngagement from './CommunityPostEngagement';
+import CommunityPostEngagement from '../CommunityPostEngagement';
 
 interface PageProps {
   params: Promise<{ id: string }>;

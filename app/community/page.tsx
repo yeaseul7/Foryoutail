@@ -15,7 +15,7 @@ export const metadata: Metadata = generateDefaultMetadata(
 );
 
 export default async function CommunityPage() {
-  const initialPage = await getCommunityFeedPage().catch(() => ({ posts: [], nextCursor: null }));
+  const initialPage = await getCommunityFeedPage().catch(() => null);
 
   return (
     <main className="page-container-full">

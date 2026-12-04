@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MdChevronLeft, MdChevronRight, MdDeleteOutline, MdLockOutline, MdSearch } from 'react-icons/md';
 import { useAuth } from '@/lib/supabase/auth';
 import { useLanguage } from '@/lib/i18n/language';
@@ -16,43 +16,64 @@ interface FeedbackItem {
   created_at: string;
 }
 
+const dateOptions = { month: '2-digit', day: '2-digit', year: '2-digit' } as const;
+const dateFormatters = {
+  ko: new Intl.DateTimeFormat('ko-KR', dateOptions),
+  en: new Intl.DateTimeFormat('en-US', dateOptions),
+};
+
 export default function FeedbackList() {
   const { user, loading: authLoading } = useAuth();
+  return <FeedbackItems key={user?.uid ?? 'guest'} signedIn={Boolean(user)} authLoading={authLoading} />;
+}
+
+function FeedbackItems({ signedIn, authLoading }: { signedIn: boolean; authLoading: boolean }) {
+  const request = useRef<AbortController | null>(null);
   const { isEnglish, t } = useLanguage();
   const [items, setItems] = useState<FeedbackItem[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [result, setResult] = useState<{ status: 'loading' | 'ready' } | { status: 'error'; message: string }>({ status: 'loading' });
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<'all' | FeedbackItem['category']>('all');
-  const [page, setPage] = useState(1);
+  const [selectedPage, setPage] = useState(1);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const loadItems = useCallback(async () => {
-    setLoading(true);
-    setError('');
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setResult({ status: 'loading' });
     try {
-      const token = await getSupabaseAccessToken().catch(() => null);
+      const token = signedIn ? await getSupabaseAccessToken() : null;
+      if (controller.signal.aborted) return;
       const response = await fetch('/api/feedback', {
+        signal: controller.signal,
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
-      const body = await response.json().catch(() => null) as { items?: FeedbackItem[]; error?: string } | null;
-      if (!response.ok) throw new Error(body?.error || t('문의 목록을 불러오지 못했습니다.', 'Could not load inquiries.'));
-      setItems(body?.items ?? []);
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error);
+      }
+      const body = await response.json() as { items: FeedbackItem[] };
+      if (!Array.isArray(body.items)) throw new Error();
+      if (controller.signal.aborted) return;
+      setItems(body.items);
+      setResult({ status: 'ready' });
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : t('문의 목록을 불러오지 못했습니다.', 'Could not load inquiries.'));
-    } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setResult({ status: 'error', message: loadError instanceof Error ? loadError.message : '' });
     }
-  }, [t]);
+  }, [signedIn]);
 
   useEffect(() => {
     if (authLoading) return;
     void loadItems();
     const reload = () => void loadItems();
     window.addEventListener('feedback-submitted', reload);
-    return () => window.removeEventListener('feedback-submitted', reload);
-  }, [authLoading, loadItems, user?.uid]);
+    return () => {
+      request.current?.abort();
+      window.removeEventListener('feedback-submitted', reload);
+    };
+  }, [authLoading, loadItems]);
 
   const categoryLabel = (category: FeedbackItem['category']) => ({
     suggestion: t('개선 제안', 'Suggestion'),
@@ -80,18 +101,13 @@ export default function FeedbackList() {
   }, [category, items, search]);
   const pageSize = 10;
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const page = Math.min(selectedPage, totalPages);
   const pageItems = filteredItems.slice((page - 1) * pageSize, page * pageSize);
-
-  useEffect(() => {
-    setPage(1);
-    setExpandedId(null);
-  }, [category, search]);
 
   const deleteItem = async (item: FeedbackItem) => {
     if (!item.is_owner || deletingId) return;
     if (!window.confirm(t('이 문의를 삭제할까요? 삭제 후 복구할 수 없습니다.', 'Delete this inquiry? This cannot be undone.'))) return;
     setDeletingId(item.id);
-    setError('');
     try {
       const token = await getSupabaseAccessToken();
       if (!token) throw new Error(t('로그인이 필요합니다.', 'Sign in required.'));
@@ -100,12 +116,14 @@ export default function FeedbackList() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ id: item.id }),
       });
-      const body = await response.json().catch(() => null) as { error?: string } | null;
-      if (!response.ok) throw new Error(body?.error || t('문의를 삭제하지 못했습니다.', 'Could not delete the inquiry.'));
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error || t('문의를 삭제하지 못했습니다.', 'Could not delete the inquiry.'));
+      }
       setItems((current) => current.filter((currentItem) => currentItem.id !== item.id));
       setExpandedId((current) => current === item.id ? null : current);
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : t('문의를 삭제하지 못했습니다.', 'Could not delete the inquiry.'));
+      setResult({ status: 'error', message: deleteError instanceof Error ? deleteError.message : t('문의를 삭제하지 못했습니다.', 'Could not delete the inquiry.') });
     } finally {
       setDeletingId(null);
     }
@@ -115,13 +133,13 @@ export default function FeedbackList() {
     <section className="mx-auto w-full max-w-4xl bg-white px-4 py-5 sm:px-7 sm:py-7">
       <label className="flex h-12 items-center gap-2 border-b border-[#ddd7d2] text-[#817873] focus-within:border-primary1">
         <MdSearch className="h-5 w-5 shrink-0 text-[#a69d98]" aria-hidden />
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('무엇이든 찾아보세요', 'Search inquiries')} className="min-w-0 flex-1 bg-transparent text-sm text-[#332d2a] outline-none placeholder:text-[#aaa29d]" />
+        <input value={search} aria-label={t('문의 검색', 'Search inquiries')} onChange={(event) => { setSearch(event.target.value); setPage(1); setExpandedId(null); }} placeholder={t('무엇이든 찾아보세요', 'Search inquiries')} className="min-w-0 flex-1 bg-transparent text-sm text-[#332d2a] outline-none placeholder:text-[#aaa29d]" />
       </label>
 
       <div className="mt-7 grid gap-5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-8">
         <nav className="flex gap-1 overflow-x-auto pb-1 sm:flex-col sm:overflow-visible" aria-label={t('문의 분류', 'Inquiry categories')}>
           {categories.map((item) => (
-            <button key={item.value} type="button" onClick={() => setCategory(item.value)} aria-pressed={category === item.value} className={`shrink-0 rounded-lg px-3 py-2 text-left text-sm font-semibold transition sm:w-full ${category === item.value ? 'bg-primary-soft text-primary1' : 'text-[#817873] hover:bg-[#faf7f5] hover:text-[#332d2a]'}`}>
+            <button key={item.value} type="button" onClick={() => { setCategory(item.value); setPage(1); setExpandedId(null); }} aria-pressed={category === item.value} className={`shrink-0 rounded-lg px-3 py-2 text-left text-sm font-semibold transition sm:w-full ${category === item.value ? 'bg-primary-soft text-primary1' : 'text-[#817873] hover:bg-[#faf7f5] hover:text-[#332d2a]'}`}>
               {item.label}
             </button>
           ))}
@@ -133,10 +151,13 @@ export default function FeedbackList() {
             <span>{t('처리 상태', 'Status')}</span>
             <span>{t('등록일', 'Date')}</span>
           </div>
-          {loading ? (
+          {result.status === 'loading' ? (
             <p className="py-12 text-center text-sm text-[#817873]">{t('불러오는 중...', 'Loading...')}</p>
-          ) : error ? (
-            <p role="alert" className="py-12 text-center text-sm text-red-600">{error}</p>
+          ) : result.status === 'error' ? (
+            <div className="py-12 text-center text-sm">
+              <p role="alert" className="text-red-600">{result.message || t('문의 목록을 불러오지 못했습니다.', 'Could not load inquiries.')}</p>
+              <button type="button" className="mt-3 font-semibold text-primary1" onClick={() => void loadItems()}>{t('다시 불러오기', 'Try again')}</button>
+            </div>
           ) : pageItems.length === 0 ? (
             <p className="py-12 text-center text-sm text-[#817873]">{t('등록된 문의가 없습니다.', 'No inquiries yet.')}</p>
           ) : (
@@ -145,7 +166,7 @@ export default function FeedbackList() {
                 const isPrivate = !item.is_public;
                 const isPrivateToViewer = isPrivate && !item.is_owner;
                 const expanded = !isPrivateToViewer && expandedId === item.id;
-                const date = new Intl.DateTimeFormat(isEnglish ? 'en-US' : 'ko-KR', { month: '2-digit', day: '2-digit', year: '2-digit' }).format(new Date(item.created_at));
+                const date = dateFormatters[isEnglish ? 'en' : 'ko'].format(new Date(item.created_at));
                 return (
                   <li key={item.id}>
                     <div className="flex w-full items-stretch">
@@ -181,13 +202,13 @@ export default function FeedbackList() {
             </ul>
           )}
 
-          {!loading && !error && totalPages > 1 && (
+          {result.status === 'ready' && totalPages > 1 && (
             <nav className="mt-7 flex items-center justify-center gap-1 text-sm" aria-label={t('문의 페이지', 'Inquiry pages')}>
-              <button type="button" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page === 1} className="rounded-full p-2 text-[#817873] hover:bg-primary-soft disabled:opacity-30" aria-label={t('이전 페이지', 'Previous page')}><MdChevronLeft className="h-4 w-4" /></button>
+              <button type="button" onClick={() => setPage(page - 1)} disabled={page === 1} className="rounded-full p-2 text-[#817873] hover:bg-primary-soft disabled:opacity-30" aria-label={t('이전 페이지', 'Previous page')}><MdChevronLeft className="h-4 w-4" /></button>
               {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => (
                 <button key={pageNumber} type="button" onClick={() => setPage(pageNumber)} aria-current={page === pageNumber ? 'page' : undefined} className={`h-8 w-8 rounded-full text-xs font-semibold ${page === pageNumber ? 'bg-primary-soft text-primary1' : 'text-[#817873] hover:text-primary1'}`}>{pageNumber}</button>
               ))}
-              <button type="button" onClick={() => setPage((value) => Math.min(totalPages, value + 1))} disabled={page === totalPages} className="rounded-full p-2 text-[#817873] hover:bg-primary-soft disabled:opacity-30" aria-label={t('다음 페이지', 'Next page')}><MdChevronRight className="h-4 w-4" /></button>
+              <button type="button" onClick={() => setPage(page + 1)} disabled={page === totalPages} className="rounded-full p-2 text-[#817873] hover:bg-primary-soft disabled:opacity-30" aria-label={t('다음 페이지', 'Next page')}><MdChevronRight className="h-4 w-4" /></button>
             </nav>
           )}
         </div>

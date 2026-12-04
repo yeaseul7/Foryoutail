@@ -1,22 +1,16 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useMemo } from 'react';
+import { useSyncExternalStore } from 'react';
 import { useLanguage } from '@/lib/i18n/language';
+
+const subscribeToReferrer = () => () => {};
+const hasLocalReferrer = () => document.referrer.startsWith(window.location.origin + '/');
 
 export default function NotFound({ error }: { error: string }) {
   const router = useRouter();
   const { t } = useLanguage();
 
-  const canGoBack = useMemo(() => {
-    if (typeof window !== 'undefined') {
-      const referrer = document.referrer;
-      const currentOrigin = window.location.origin;
-      return Boolean(
-        referrer && referrer.length > 0 && referrer.startsWith(currentOrigin),
-      );
-    }
-    return false;
-  }, []);
+  const canGoBack = useSyncExternalStore(subscribeToReferrer, hasLocalReferrer, () => false);
 
   return (
     <div className="flex flex-col justify-center items-center py-12">
@@ -25,6 +19,7 @@ export default function NotFound({ error }: { error: string }) {
       </div>
       {canGoBack && (
         <button
+          type="button"
           onClick={() => router.back()}
           className="flex gap-2 items-center px-4 py-2 mt-4 text-white bg-primary1 rounded"
         >

@@ -15,15 +15,22 @@ interface FeedbackItem {
   created_at: string;
 }
 
+const dateFormatter = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
 const CATEGORY_LABEL = { suggestion: '개선 제안', bug: '오류 제보', other: '기타' };
 const STATUS_LABEL = { received: '접수', reviewing: '확인 중', completed: '완료' };
 
 export default function FeedbackBoard() {
   const { user, loading: authLoading } = useAuth();
-  const [items, setItems] = useState<FeedbackItem[]>([]);
+  const viewer = authLoading ? 'pending' : user?.uid ?? 'guest';
+  return <FeedbackBoardItems key={viewer} viewer={viewer} />;
+}
+
+function FeedbackBoardItems({ viewer }: { viewer: string }) {
+  const signedIn = viewer !== 'guest' && viewer !== 'pending';
+  const [items, setItems] = useState<(FeedbackItem & { dateLabel: string })[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(viewer !== 'guest');
+  const [error, setError] = useState(viewer === 'guest' ? '로그인이 필요합니다.' : '');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const getToken = async () => {
@@ -39,9 +46,16 @@ export default function FeedbackBoard() {
       const token = await getToken();
       if (!token) throw new Error('로그인이 필요합니다.');
       const response = await fetch('/api/feedback', { headers: { Authorization: `Bearer ${token}` } });
-      const body = await response.json().catch(() => null) as { items?: FeedbackItem[]; error?: string } | null;
-      if (!response.ok) throw new Error(body?.error || '건의 목록을 불러오지 못했습니다.');
-      setItems(body?.items ?? []);
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error || '건의 목록을 불러오지 못했습니다.');
+      }
+      const body = await response.json() as { items: FeedbackItem[] };
+      if (!Array.isArray(body.items)) throw new Error('건의 목록을 불러오지 못했습니다.');
+      setItems(body.items.map((item) => ({
+        ...item,
+        dateLabel: dateFormatter.format(new Date(item.created_at)),
+      })));
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : '건의 목록을 불러오지 못했습니다.');
     } finally {
@@ -50,14 +64,8 @@ export default function FeedbackBoard() {
   }, []);
 
   useEffect(() => {
-    if (authLoading) return;
-    if (!user) {
-      setLoading(false);
-      setError('로그인이 필요합니다.');
-      return;
-    }
-    void loadItems();
-  }, [authLoading, loadItems, user]);
+    if (signedIn) void loadItems();
+  }, [signedIn, loadItems]);
 
   const updateStatus = async (id: string, status: FeedbackItem['status']) => {
     setUpdatingId(id);
@@ -70,8 +78,10 @@ export default function FeedbackBoard() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ id, status }),
       });
-      const body = await response.json().catch(() => null) as { error?: string } | null;
-      if (!response.ok) throw new Error(body?.error || '상태를 변경하지 못했습니다.');
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error || '상태를 변경하지 못했습니다.');
+      }
       setItems((current) => current.map((item) => item.id === id ? { ...item, status } : item));
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : '상태를 변경하지 못했습니다.');
@@ -87,7 +97,7 @@ export default function FeedbackBoard() {
           <h1 className="text-xl font-bold text-[#332d2a] sm:text-2xl">건의함 관리</h1>
           <p className="mt-1 text-sm text-[#817873]">최근 접수된 건의 최대 100개</p>
         </div>
-        <button type="button" onClick={() => void loadItems()} disabled={loading} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-[#5f5752] shadow-sm hover:bg-primary-soft disabled:opacity-50">
+        <button type="button" onClick={() => void loadItems()} disabled={loading || !signedIn} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-[#5f5752] shadow-sm hover:bg-primary-soft disabled:opacity-50">
           <MdRefresh className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
           새로고침
         </button>
@@ -109,7 +119,7 @@ export default function FeedbackBoard() {
                     <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${item.category === 'bug' ? 'bg-red-50 text-red-600' : 'bg-primary-soft text-primary1'}`}>{CATEGORY_LABEL[item.category]}</span>
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-semibold text-[#332d2a]">{item.content}</span>
-                      <span className="mt-1 block text-xs text-[#9a918b]">{new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.created_at))} · {STATUS_LABEL[item.status]}</span>
+                      <span className="mt-1 block text-xs text-[#9a918b]">{item.dateLabel} · {STATUS_LABEL[item.status]}</span>
                     </span>
                     {expanded ? <MdExpandLess className="h-5 w-5 text-[#817873]" /> : <MdExpandMore className="h-5 w-5 text-[#817873]" />}
                   </button>

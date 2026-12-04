@@ -114,6 +114,7 @@ export async function searchShelterAnimalsByText(
     upKindCd?: '417000' | '422400';
     region?: string;
   },
+  signal?: AbortSignal,
 ): Promise<TextSearchResult> {
   const token = await getSupabaseAccessToken();
   const headers: HeadersInit = { 'Content-Type': 'application/json' };
@@ -122,6 +123,7 @@ export async function searchShelterAnimalsByText(
   const response = await fetch(TEXT_SEARCH_URL, {
     method: 'POST',
     headers,
+    signal,
     body: JSON.stringify({
       query: query.trim(),
       limit,
@@ -129,19 +131,17 @@ export async function searchShelterAnimalsByText(
       ...(filters?.region ? { region: filters.region } : {}),
     }),
   });
-  const body = (await response.json().catch(() => null)) as
-    | { results?: TextSearchRow[]; items?: TextSearchRow[]; matches?: TextSearchRow[]; data?: TextSearchRow[]; error?: string; message?: string; usage?: { limit?: number; used?: number; authenticated?: boolean } }
-    | TextSearchRow[]
-    | null;
-
   if (!response.ok) {
-    const message = !Array.isArray(body) ? body?.error || body?.message : undefined;
-    throw new TextSearchError(message || 'Natural language search failed.', response.status);
+    const body = await response.json().catch(() => null);
+    throw new TextSearchError(body?.error || body?.message || 'Natural language search failed.', response.status);
   }
 
-  const rows = Array.isArray(body)
-    ? body
-    : body?.results ?? body?.items ?? body?.matches ?? body?.data ?? [];
+  const body = await response.json().catch(() => null) as
+    | { results?: TextSearchRow[]; items?: TextSearchRow[]; matches?: TextSearchRow[]; data?: TextSearchRow[]; usage?: { limit?: number; used?: number; authenticated?: boolean } }
+    | TextSearchRow[]
+    | null;
+  const rows = Array.isArray(body) ? body : body?.results ?? body?.items ?? body?.matches ?? body?.data;
+  if (!Array.isArray(rows)) throw new TextSearchError('', response.status);
   const items = rows.map(toAnimalItem).filter((item): item is ShelterAnimalItem => item !== null);
   const rawUsage = Array.isArray(body) ? null : body?.usage;
   const usage = typeof rawUsage?.limit === 'number' && typeof rawUsage.used === 'number'

@@ -107,7 +107,7 @@ export default function Header({ visibleHeaderButtons = true }: HeaderProps) {
         {visibleHeaderButtons && (
           <div className="flex gap-1 items-center sm:gap-2">
             <div
-              className="inline-flex h-9 items-center gap-1 rounded-full border border-[#eadfd7] bg-white/90 p-1 text-xs font-bold shadow-sm ring-1 ring-white/70 backdrop-blur transition-all hover:border-primary1/40 hover:shadow-md"
+              className="inline-flex h-9 items-center gap-1 rounded-full border border-[#eadfd7] bg-white/90 p-1 text-xs font-bold shadow-sm ring-1 ring-white/70 backdrop-blur transition-[border-color,box-shadow] motion-reduce:transition-none hover:border-primary1/40 hover:shadow-md"
               role="group"
               aria-label={isEnglish ? 'Select language' : '언어 선택'}
             >
@@ -122,7 +122,7 @@ export default function Header({ visibleHeaderButtons = true }: HeaderProps) {
                 disabled={!isHydrated}
                 onClick={() => setLanguage('ko')}
                 aria-pressed={language === 'ko'}
-                className={`rounded-full px-3 py-1.5 transition-all disabled:cursor-wait ${language === 'ko' ? 'bg-primary1 text-white shadow-sm' : 'text-[#817873] hover:bg-primary-soft hover:text-[#332d2a]'}`}
+                className={`rounded-full px-3 py-1.5 transition-[background-color,color,box-shadow] motion-reduce:transition-none disabled:cursor-wait ${language === 'ko' ? 'bg-primary1 text-white shadow-sm' : 'text-[#817873] hover:bg-primary-soft hover:text-[#332d2a]'}`}
               >
                 KR
               </button>
@@ -131,7 +131,7 @@ export default function Header({ visibleHeaderButtons = true }: HeaderProps) {
                 disabled={!isHydrated}
                 onClick={() => setLanguage('en')}
                 aria-pressed={language === 'en'}
-                className={`rounded-full px-3 py-1.5 transition-all disabled:cursor-wait ${language === 'en' ? 'bg-primary1 text-white shadow-sm' : 'text-[#817873] hover:bg-primary-soft hover:text-[#332d2a]'}`}
+                className={`rounded-full px-3 py-1.5 transition-[background-color,color,box-shadow] motion-reduce:transition-none disabled:cursor-wait ${language === 'en' ? 'bg-primary1 text-white shadow-sm' : 'text-[#817873] hover:bg-primary-soft hover:text-[#332d2a]'}`}
               >
                 EN
               </button>

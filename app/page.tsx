@@ -7,7 +7,7 @@ import AbandonedCardSkeleton from '@/packages/components/skeleton/AbandonedCardS
 import { generateDefaultMetadata, getBaseUrl } from '@/packages/utils/metadata';
 import { applyShelterClientFilters, SHELTER_API_PAGE_SIZE } from '@/lib/client/shelter';
 import { getCachedShelterAnimals } from '@/lib/server/cached-shelter';
-import { matchListQuickFilter } from '@/lib/shelter/listQuickFilter';
+import { applyListQuickFilter } from '@/lib/shelter/listQuickFilter';
 import { parseShelterUrlFilters, type ShelterSearchParams } from '@/lib/shelter/urlFilters';
 
 export const revalidate = 600;
@@ -59,16 +59,9 @@ export default async function Shelter({
     orgNm: filters.orgNm ?? undefined,
     searchQuery: filters.searchQuery || undefined,
     sort: filters.sortOrder,
+    listQuick: listQuickFilter === 'noticeEnding' ? listQuickFilter : undefined,
   });
-  let items = applyShelterClientFilters(result.items, filters);
-  if (listQuickFilter) {
-    items = items.filter((item) =>
-      matchListQuickFilter(item, listQuickFilter, {
-        yearFull: new Date().getFullYear(),
-        recentWindowDays: 7,
-      }),
-    );
-  }
+  const items = applyListQuickFilter(applyShelterClientFilters(result.items, filters), listQuickFilter);
 
   return (
     <main className="page-container-full">

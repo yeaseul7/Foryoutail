@@ -181,7 +181,7 @@ export default function AbandonedCard({
 
   return (
     <article
-      className="relative flex h-full w-full max-w-full cursor-pointer flex-col overflow-hidden rounded-[14px] border border-[#eadfd7] bg-white shadow-[0_3px_10px_rgba(51,45,42,0.07)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary1/35 hover:shadow-[0_10px_22px_rgba(51,45,42,0.13)] active:scale-[0.99] sm:rounded-[20px]"
+      className="relative flex h-full w-full max-w-full cursor-pointer flex-col overflow-hidden rounded-[14px] border border-[#eadfd7] bg-white shadow-[0_3px_10px_rgba(51,45,42,0.07)] transition-[translate,scale,border-color,box-shadow] duration-200 motion-reduce:transition-none motion-safe:hover:-translate-y-0.5 hover:border-primary1/35 hover:shadow-[0_10px_22px_rgba(51,45,42,0.13)] motion-safe:active:scale-[0.99] sm:rounded-[20px]"
     >
       <Link
         href={`/${shelterAnimal.desertionNo}`}

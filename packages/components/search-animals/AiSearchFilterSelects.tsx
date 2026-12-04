@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { getShortSidoName } from '@/packages/utils/locationUtils';
 import { sidoLocation } from '@/static/data/sidoLocation';
 import type { AiSearchFiltersValues } from './AiSearchFilters';
@@ -23,19 +22,13 @@ export default function AiSearchFilterSelects({
   sidoList: sidoListProp,
 }: AiSearchFilterSelectsProps) {
   const { isEnglish } = useLanguage();
-  const [loadedSidoList, setLoadedSidoList] = useState<SidoItem[]>([]);
   const petButtons: { value: AiSearchFiltersValues['petType']; label: string }[] = [
     { value: '', label: isEnglish ? 'All' : '전체' },
     { value: '417000', label: isEnglish ? 'Dogs' : '강아지' },
     { value: '422400', label: isEnglish ? 'Cats' : '고양이' },
   ];
 
-  useEffect(() => {
-    if (sidoListProp?.length) return;
-    queueMicrotask(() => setLoadedSidoList(sidoLocation.items ?? []));
-  }, [sidoListProp]);
-
-  const sidoList = sidoListProp?.length ? sidoListProp : loadedSidoList;
+  const sidoList = sidoListProp?.length ? sidoListProp : sidoLocation.items;
 
   return (
     <div className="flex flex-col items-center justify-center gap-3 sm:flex-row sm:gap-4">
@@ -46,6 +39,7 @@ export default function AiSearchFilterSelects({
             <button
               key={option.value || 'all'}
               type="button"
+              aria-pressed={isActive}
               onClick={() => onChange({ ...value, petType: option.value })}
               className={`rounded-full px-5 py-2 text-sm font-bold transition ${
                 isActive

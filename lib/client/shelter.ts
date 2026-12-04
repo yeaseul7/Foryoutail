@@ -237,6 +237,7 @@ async function fetchShelterAnimalDataFromApi(
   filters: AnimalFilterState,
   listQuick?: 'noticeEnding',
   pageSize = SHELTER_API_PAGE_SIZE,
+  signal?: AbortSignal,
 ): Promise<FetchShelterAnimalDataResult> {
   const params = new URLSearchParams();
   params.append('pageNo', page.toString());
@@ -254,7 +255,7 @@ async function fetchShelterAnimalDataFromApi(
   params.append('sort', filters.sortOrder);
   if (listQuick) params.append('listQuick', listQuick);
 
-  const response = await fetch(`/api/shelter-data?${params.toString()}`);
+  const response = await fetch(`/api/shelter-data?${params.toString()}`, { signal });
   if (!response.ok) {
     throw new Error('Failed to fetch shelter data');
   }
@@ -275,8 +276,9 @@ export async function fetchShelterAnimalData(
   filters: AnimalFilterState,
   listQuick?: 'noticeEnding',
   pageSize = SHELTER_API_PAGE_SIZE,
+  signal?: AbortSignal,
 ): Promise<FetchShelterAnimalDataResult> {
-  const raw = await fetchShelterAnimalDataFromApi(page, filters, listQuick, pageSize);
+  const raw = await fetchShelterAnimalDataFromApi(page, filters, listQuick, pageSize, signal);
   return {
     items: applyShelterClientFilters(raw.items, filters),
     hasMore: raw.hasMore,

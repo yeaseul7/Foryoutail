@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useAuth } from '@/lib/supabase/auth';
+import { readPublicProfile, type ProfileLookup } from '@/lib/client/publicUserProfile';
+import { useAuth, useCurrentPublicProfile } from '@/lib/supabase/auth';
 
 interface UserProfileData {
   photoURL: string | null;
@@ -8,93 +9,43 @@ interface UserProfileData {
   error: Error | null;
 }
 
-/**
- * 사용자 프로필 정보를 가져오는 커스텀 훅
- * @param userId - 가져올 사용자의 uid (없으면 현재 로그인한 사용자)
- * @param fallbackName - Firestore에 데이터가 없을 때 사용할 기본 이름
- * @param fallbackPhotoURL - Firestore에 데이터가 없을 때 사용할 기본 프로필 이미지 URL
- * @returns UserProfileData - photoURL, nickname, loading, error
- */
+function useProfileById(uid: string | null): ProfileLookup | null {
+  const [profile, setProfile] = useState<ProfileLookup | null>(null);
+  useEffect(() => {
+    if (!uid) return;
+    const controller = new AbortController();
+    readPublicProfile(uid, controller.signal).then(({ user }) => {
+      if (!controller.signal.aborted) setProfile({ uid, user, error: null });
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      const cause = error instanceof Error ? error : new Error('사용자 조회에 실패했습니다.');
+      setProfile({ uid, user: null, error: cause });
+    });
+    return () => controller.abort();
+  }, [uid]);
+  return profile?.uid === uid ? profile : null;
+}
+
 export function useUserProfile(
   userId?: string | null,
   fallbackName?: string,
   fallbackPhotoURL?: string | null,
 ): UserProfileData {
   const { user } = useAuth();
-  const [photoURL, setPhotoURL] = useState<string | null>(null);
-  const [nickname, setNickname] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<Error | null>(null);
+  const currentProfile = useCurrentPublicProfile();
+  const otherId = userId && userId !== user?.uid ? userId : null;
+  const otherProfile = useProfileById(otherId);
+  const lookup = otherId ? otherProfile : currentProfile;
+  const self = otherId ? null : user;
+  const row = lookup?.user;
+  const missingName = self && !row ? 'User' : '탈퇴한 사용자';
 
-  useEffect(() => {
-    const fetchUserProfile = async () => {
-      // userId가 없으면 현재 로그인한 사용자 사용
-      const targetUserId = userId || user?.uid;
-
-      if (!targetUserId) {
-        setPhotoURL(fallbackPhotoURL || null);
-        setNickname(fallbackName || '');
-        setLoading(false);
-        return;
-      }
-
-      setLoading(true);
-      setError(null);
-
-      try {
-        const response = await fetch(
-          `/api/supabase/users/sync?id=${encodeURIComponent(targetUserId)}`,
-        );
-        if (!response.ok) {
-          throw new Error('사용자 조회에 실패했습니다.');
-        }
-        const userData = (await response.json()) as {
-          exists?: boolean;
-          user?: {
-            id: string;
-            email: string | null;
-            nickname: string | null;
-            profile_img: string | null;
-          } | null;
-        };
-        if (userData.user) {
-          setPhotoURL(userData.user.profile_img || null);
-          setNickname(
-            userData.user.nickname ||
-              (targetUserId === user?.uid ? user.displayName : null) ||
-              fallbackName ||
-              '탈퇴한 사용자',
-          );
-        } else {
-          // Firestore에 데이터가 없으면 Firebase Auth 정보 또는 fallback 사용
-          if (targetUserId === user?.uid) {
-            setPhotoURL(user.photoURL || fallbackPhotoURL || null);
-            setNickname(user.displayName || fallbackName || 'User');
-          } else {
-            setPhotoURL(fallbackPhotoURL || null);
-            setNickname(fallbackName || '탈퇴한 사용자');
-          }
-        }
-      } catch (err) {
-        console.error('사용자 프로필 가져오기 실패:', err);
-        setError(err instanceof Error ? err : new Error('알 수 없는 오류'));
-        // 에러 발생 시 fallback 사용
-        if (targetUserId === user?.uid) {
-          setPhotoURL(user.photoURL || fallbackPhotoURL || null);
-          setNickname(user.displayName || fallbackName || 'User');
-        } else {
-          setPhotoURL(fallbackPhotoURL || null);
-          setNickname(fallbackName || '탈퇴한 사용자');
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchUserProfile();
-  }, [userId, user, fallbackName, fallbackPhotoURL]);
-
-  return { photoURL, nickname, loading, error };
+  return {
+    photoURL: row ? row.profile_img || null : self?.photoURL || fallbackPhotoURL || null,
+    nickname: row?.nickname || self?.displayName || fallbackName || (lookup ? missingName : ''),
+    loading: Boolean((otherId || self) && !lookup),
+    error: lookup?.error ?? null,
+  };
 }
 
 /**

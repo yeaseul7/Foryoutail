@@ -1,10 +1,12 @@
 'use client';
 
+import CommunityPostEngagement from './CommunityPostEngagement';
+import ModalDialog from '@/packages/components/common/ModalDialog';
 import Image from 'next/image';
 import Link from 'next/link';
 import { type ChangeEvent, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { FaChevronRight, FaHeart, FaImage, FaMagnifyingGlass, FaRegComment, FaRegHeart, FaShare, FaXmark } from 'react-icons/fa6';
-import { MdArrowDropDown, MdCheck } from 'react-icons/md';
+import { FaChevronRight, FaImage, FaMagnifyingGlass, FaXmark } from 'react-icons/fa6';
+import { MdArrowDropDown } from 'react-icons/md';
 import { useLanguage } from '@/lib/i18n/language';
 import type { CommunityFeedPage, CommunityFeedPost, CommunitySort } from '@/lib/server/community-posts';
 import { useAuth } from '@/lib/supabase/auth';
@@ -13,77 +15,8 @@ import { formatCommunityPostDate } from '@/packages/utils/communityDate';
 
 function CommunityCard({ post }: { post: CommunityFeedPost }) {
   const { isEnglish, t } = useLanguage();
-  const { user } = useAuth();
-  const [liked, setLiked] = useState(false);
-  const [likesCount, setLikesCount] = useState(post.likesCount);
-  const [likePending, setLikePending] = useState(false);
-  const [shareCount, setShareCount] = useState(post.shareCount);
-  const [sharePending, setSharePending] = useState(false);
-  const [copied, setCopied] = useState(false);
   const date = formatCommunityPostDate(post.createdAt, isEnglish ? 'en-US' : 'ko-KR');
   const authorName = post.authorName || t('익명', 'Anonymous');
-
-  useEffect(() => {
-    if (!user) {
-      setLiked(false);
-      return;
-    }
-    let active = true;
-    void (async () => {
-      if (!(await loadSupabaseBrowserConfig())) return;
-      const { data } = await supabase.from('post_likes').select('post_id').eq('post_id', post.id).eq('user_id', user.uid).maybeSingle();
-      if (active) setLiked(Boolean(data));
-    })();
-    return () => { active = false; };
-  }, [post.id, user]);
-
-  const toggleLike = async () => {
-    if (!user) {
-      window.alert(t('로그인 후 좋아요를 누를 수 있어요.', 'Log in to like a post.'));
-      return;
-    }
-    if (likePending) return;
-    const nextLiked = !liked;
-    setLikePending(true);
-    setLiked(nextLiked);
-    setLikesCount((count) => Math.max(0, count + (nextLiked ? 1 : -1)));
-    try {
-      if (!(await loadSupabaseBrowserConfig())) throw new Error('Supabase is not configured');
-      const { error } = nextLiked
-        ? await supabase.from('post_likes').insert({ post_id: post.id, user_id: user.uid })
-        : await supabase.from('post_likes').delete().eq('post_id', post.id).eq('user_id', user.uid);
-      if (error) throw error;
-    } catch {
-      setLiked(!nextLiked);
-      setLikesCount((count) => Math.max(0, count + (nextLiked ? -1 : 1)));
-    } finally {
-      setLikePending(false);
-    }
-  };
-
-  const sharePost = async () => {
-    if (sharePending) return;
-    setSharePending(true);
-    const url = `${window.location.origin}/community/${post.slug}`;
-    try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
-      else {
-        const textarea = document.createElement('textarea');
-        textarea.value = url; textarea.style.position = 'fixed'; textarea.style.opacity = '0';
-        document.body.append(textarea); textarea.select(); document.execCommand('copy'); textarea.remove();
-      }
-      const response = await fetch(`/api/community/posts/${encodeURIComponent(post.slug)}/share`, { method: 'POST' });
-      const body = await response.json() as { shareCount?: number };
-      if (!response.ok || typeof body.shareCount !== 'number') throw new Error('Share count failed');
-      setShareCount(body.shareCount);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      window.alert(t('링크를 복사하지 못했습니다.', 'Could not copy the link.'));
-    } finally {
-      setSharePending(false);
-    }
-  };
 
   return (
     <article className="overflow-hidden rounded-3xl border border-[#eadfd7] bg-white shadow-[0_5px_18px_rgba(51,45,42,0.07)]">
@@ -117,11 +50,7 @@ function CommunityCard({ post }: { post: CommunityFeedPost }) {
         </div>
       )}
       </Link>
-      <div className="mx-5 flex items-center gap-5 py-4 text-xs font-semibold text-[#817873] sm:mx-7">
-        <button type="button" onClick={() => void toggleLike()} disabled={likePending} aria-pressed={liked} className={`inline-flex items-center gap-1.5 transition disabled:opacity-60 ${liked ? 'text-[#e75d68]' : 'hover:text-[#e75d68]'}`}>{liked ? <FaHeart className="text-xl" aria-hidden /> : <FaRegHeart className="text-xl" aria-hidden />}{likesCount}</button>
-        <Link href={`/community/${post.slug}#comments`} className="inline-flex items-center gap-1.5 transition hover:text-[#332d2a]"><FaRegComment className="text-xl" aria-hidden />{post.commentCount}</Link>
-        <button type="button" onClick={() => void sharePost()} disabled={sharePending} className="inline-flex items-center gap-1.5 transition hover:text-primary1 disabled:opacity-50" aria-label={t('게시물 링크 복사', 'Copy post link')}><FaShare className="text-xl" aria-hidden />{copied ? t('복사됨', 'Copied') : shareCount}</button>
-      </div>
+      <CommunityPostEngagement post={post} inFeed />
     </article>
   );
 }
@@ -257,11 +186,11 @@ function ImageEditor({ item, onCancel, onApply }: { item: ComposerImage; onCance
   };
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/65 p-0 sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-label={t('사진 편집', 'Edit photo')}>
+    <ModalDialog label={t('사진 편집', 'Edit photo')} className="backdrop:bg-black/65 sm:p-5" onDismiss={saving ? undefined : onCancel}>
       <div className="w-full max-w-[680px] rounded-t-3xl bg-white p-4 shadow-2xl sm:rounded-3xl sm:p-5">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-extrabold text-[#332d2a]">{t('사진 자르기 및 편집', 'Crop and edit photo')}</h3>
-          <button type="button" onClick={onCancel} className="rounded-full p-2 hover:bg-[#f5f2ef]" aria-label={t('닫기', 'Close')}><FaXmark /></button>
+          <button type="button" disabled={saving} onClick={onCancel} className="rounded-full p-2 hover:bg-[#f5f2ef]" aria-label={t('닫기', 'Close')}><FaXmark /></button>
         </div>
         <div ref={stageRef} className="relative h-[min(52vh,480px)] w-full touch-none overflow-hidden bg-[#252925]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -280,10 +209,73 @@ function ImageEditor({ item, onCancel, onApply }: { item: ComposerImage; onCance
         <div className="mt-4 flex justify-center gap-1.5 overflow-x-auto">
           {CROP_RATIOS.map((option) => <button key={option.label} type="button" onClick={() => { setRatio(option.value); layoutCrop(option.value); }} className={`h-9 min-w-12 rounded-lg border px-2.5 text-[11px] font-extrabold ${ratio === option.value ? 'border-primary1 bg-primary-soft text-primary1' : 'border-[#dfe5e1] text-[#69716b]'}`}>{isEnglish && option.englishLabel ? option.englishLabel : option.label}</button>)}
         </div>
-        <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={onCancel} className="rounded-lg border border-[#dfe5e1] px-4 py-2 text-sm font-bold text-[#817873]">{t('취소', 'Cancel')}</button><button type="button" disabled={saving} onClick={() => void apply()} className="rounded-lg bg-primary1 px-5 py-2 text-sm font-bold text-white disabled:opacity-50">{saving ? t('적용 중...', 'Applying...') : t('자르기 완료', 'Crop photo')}</button></div>
+        <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={saving} onClick={onCancel} className="rounded-lg border border-[#dfe5e1] px-4 py-2 text-sm font-bold text-[#817873]">{t('취소', 'Cancel')}</button><button type="button" disabled={saving} onClick={() => void apply()} className="rounded-lg bg-primary1 px-5 py-2 text-sm font-bold text-white disabled:opacity-50">{saving ? t('적용 중...', 'Applying...') : t('자르기 완료', 'Crop photo')}</button></div>
       </div>
-    </div>
+    </ModalDialog>
   );
+}
+
+function insertComposerPhotos(
+  editor: HTMLDivElement, additions: ComposerImage[], savedRange: Range | null,
+  t: (ko: string, en: string) => string,
+): Range {
+  const range = savedRange && editor.contains(savedRange.commonAncestorContainer) ? savedRange : document.createRange();
+  if (range !== savedRange) {
+    range.selectNodeContents(editor);
+    range.collapse(false);
+  }
+  for (const item of additions) {
+    const figure = document.createElement('figure');
+    figure.contentEditable = 'false';
+    figure.dataset.attachmentId = item.id;
+    figure.className = 'group relative my-3 w-full max-w-sm overflow-hidden rounded-2xl bg-[#f5f2ef]';
+    const image = document.createElement('img');
+    image.src = item.preview;
+    image.alt = t('본문 이미지', 'Post image');
+    image.dataset.attachmentId = item.id;
+    image.className = 'block h-auto max-h-[480px] w-full object-contain';
+    const tools = document.createElement('div');
+    tools.className = 'absolute right-2 top-2 flex gap-1';
+    const cropButton = document.createElement('button');
+    cropButton.type = 'button'; cropButton.dataset.imageAction = 'crop'; cropButton.dataset.imageId = item.id; cropButton.textContent = t('자르기', 'Crop'); cropButton.className = 'rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold text-primary1 shadow';
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button'; deleteButton.dataset.imageAction = 'delete'; deleteButton.dataset.imageId = item.id; deleteButton.textContent = t('삭제', 'Delete'); deleteButton.className = 'rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold text-alert shadow';
+    tools.append(cropButton, deleteButton);
+    figure.append(image, tools);
+    range.insertNode(figure);
+    range.setStartAfter(figure);
+    range.collapse(true);
+  }
+  const paragraph = document.createElement('p');
+  paragraph.append(document.createElement('br'));
+  range.insertNode(paragraph);
+  range.setStart(paragraph, 0);
+  range.collapse(true);
+  const selection = window.getSelection();
+  selection?.removeAllRanges(); selection?.addRange(range);
+  return range.cloneRange();
+}
+
+async function uploadCommunityPhotos(images: ComposerImage[], userId: string): Promise<string[]> {
+  const bucket = supabase.storage.from('community-images');
+  const uploads = await Promise.allSettled(images.map(async (image) => {
+    const extension = image.file.type === 'image/png' ? 'png' : 'jpg';
+    const path = `${userId}/${crypto.randomUUID()}.${extension}`;
+    const { error: uploadError } = await bucket.upload(path, image.file, { contentType: image.file.type, upsert: false });
+    if (uploadError) throw uploadError;
+    return path;
+  }));
+  // 일부 업로드가 실패해도 완료된 파일을 모두 찾아 정리한다.
+  const uploadedPaths: string[] = [];
+  for (const upload of uploads) {
+    if (upload.status === 'fulfilled') uploadedPaths.push(upload.value);
+  }
+  const failedUpload = uploads.find((upload) => upload.status === 'rejected');
+  if (failedUpload) {
+    if (uploadedPaths.length) await bucket.remove(uploadedPaths);
+    throw failedUpload.reason;
+  }
+  return uploadedPaths;
 }
 
 function CommunityComposer({ onCreated }: { onCreated: (post: CommunityFeedPost) => void }) {
@@ -295,13 +287,34 @@ function CommunityComposer({ onCreated }: { onCreated: (post: CommunityFeedPost)
   const [topicSuggestions, setTopicSuggestions] = useState<string[]>([]);
   const [topicSuggestionsOpen, setTopicSuggestionsOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [preparingPhotos, setPreparingPhotos] = useState(false);
+  const photosBusy = preparingPhotos || submitting;
   const [message, setMessage] = useState('');
   const [images, setImages] = useState<ComposerImage[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const contentEditorRef = useRef<HTMLDivElement>(null);
   const contentSelectionRef = useRef<Range | null>(null);
+  const previewUrls = useRef(new Set<string>());
   const userName = user?.displayName || user?.email?.split('@')[0] || t('사용자', 'User');
+
+  useEffect(() => {
+    const urls = previewUrls.current;
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
+
+  const createPreview = (file: File) => {
+    const url = URL.createObjectURL(file);
+    previewUrls.current.add(url);
+    return url;
+  };
+
+  const releasePreview = (url: string) => {
+    if (previewUrls.current.delete(url)) URL.revokeObjectURL(url);
+  };
 
   const openComposer = () => {
     if (!user) {
@@ -311,15 +324,6 @@ function CommunityComposer({ onCreated }: { onCreated: (post: CommunityFeedPost)
     setMessage('');
     setOpen(true);
   };
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape' && !editingId && !submitting) setOpen(false); };
-    document.addEventListener('keydown', close);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', close); document.body.style.overflow = previous; };
-  }, [editingId, open, submitting]);
 
   useEffect(() => {
     const query = topic.trim();
@@ -347,7 +351,9 @@ function CommunityComposer({ onCreated }: { onCreated: (post: CommunityFeedPost)
   };
 
   const selectImages = async (event: ChangeEvent<HTMLInputElement>) => {
-    const available = MAX_IMAGES - images.length;
+    const editor = contentEditorRef.current;
+    if (!editor || photosBusy) return;
+    const available = MAX_IMAGES - previewUrls.current.size;
     const requested = Array.from(event.target.files ?? []);
     const selected = requested.slice(0, available);
     event.target.value = '';
@@ -355,58 +361,41 @@ function CommunityComposer({ onCreated }: { onCreated: (post: CommunityFeedPost)
     const valid = selected.filter((file) => file.type.startsWith('image/') && file.size <= MAX_IMAGE_BYTES);
     if (valid.length !== selected.length) setMessage(t('사진은 장당 8MB 이하의 이미지 파일만 등록할 수 있어요.', 'Each photo must be an image up to 8 MB.'));
     const optimized: File[] = [];
-    for (const file of valid) {
-      try { optimized.push(await optimizeImageFile(file)); }
-      catch { setMessage(t('브라우저에서 처리할 수 없는 사진은 제외했어요. JPEG, PNG 또는 WebP로 변환해주세요.', 'Some photos could not be processed. Convert them to JPEG, PNG, or WebP.')); }
-    }
-    const editor = contentEditorRef.current;
-    const additions = optimized.map((file) => ({ id: crypto.randomUUID(), file, preview: URL.createObjectURL(file) }));
-    setImages((current) => [...current, ...additions]);
-    if (editor && additions.length) {
-      const range = contentSelectionRef.current && editor.contains(contentSelectionRef.current.commonAncestorContainer) ? contentSelectionRef.current : document.createRange();
-      if (!contentSelectionRef.current || !editor.contains(range.commonAncestorContainer)) { range.selectNodeContents(editor); range.collapse(false); }
-      for (const item of additions) {
-        const figure = document.createElement('figure');
-        figure.contentEditable = 'false';
-        figure.dataset.attachmentId = item.id;
-        figure.className = 'group relative my-3 w-full max-w-sm overflow-hidden rounded-2xl bg-[#f5f2ef]';
-        const image = document.createElement('img');
-        image.src = item.preview;
-        image.alt = t('본문 이미지', 'Post image');
-        image.dataset.attachmentId = item.id;
-        image.className = 'block h-auto max-h-[480px] w-full object-contain';
-        const tools = document.createElement('div');
-        tools.className = 'absolute right-2 top-2 flex gap-1';
-        const cropButton = document.createElement('button');
-        cropButton.type = 'button'; cropButton.dataset.imageAction = 'crop'; cropButton.dataset.imageId = item.id; cropButton.textContent = t('자르기', 'Crop'); cropButton.className = 'rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold text-primary1 shadow';
-        const deleteButton = document.createElement('button');
-        deleteButton.type = 'button'; deleteButton.dataset.imageAction = 'delete'; deleteButton.dataset.imageId = item.id; deleteButton.textContent = t('삭제', 'Delete'); deleteButton.className = 'rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold text-alert shadow';
-        tools.append(cropButton, deleteButton);
-        figure.append(image, tools);
-        range.insertNode(figure);
-        range.setStartAfter(figure);
-        range.collapse(true);
+    setPreparingPhotos(true);
+    try {
+      for (const file of valid) {
+        try { optimized.push(await optimizeImageFile(file)); }
+        catch { setMessage(t('브라우저에서 처리할 수 없는 사진은 제외했어요. JPEG, PNG 또는 WebP로 변환해주세요.', 'Some photos could not be processed. Convert them to JPEG, PNG, or WebP.')); }
       }
-      const paragraph = document.createElement('p');
-      paragraph.append(document.createElement('br'));
-      range.insertNode(paragraph);
-      range.setStart(paragraph, 0);
-      range.collapse(true);
-      const selection = window.getSelection();
-      selection?.removeAllRanges(); selection?.addRange(range);
-      contentSelectionRef.current = range.cloneRange();
+    } finally {
+      setPreparingPhotos(false);
     }
+    if (contentEditorRef.current !== editor) return;
+    const additions = optimized.slice(0, MAX_IMAGES - previewUrls.current.size)
+      .map((file) => ({ id: crypto.randomUUID(), file, preview: createPreview(file) }));
+    setImages((current) => [...current, ...additions]);
+    if (additions.length) contentSelectionRef.current = insertComposerPhotos(editor, additions, contentSelectionRef.current, t);
   };
 
-  const removeImage = (id: string) => setImages((current) => {
-    const target = current.find((image) => image.id === id);
-    if (target) URL.revokeObjectURL(target.preview);
-    return current.filter((image) => image.id !== id);
-  });
+  const removeImage = (id: string) => {
+    const target = images.find((image) => image.id === id);
+    if (target) releasePreview(target.preview);
+    setImages((current) => current.filter((image) => image.id !== id));
+  };
+
+  const editingImage = images.find((image) => image.id === editingId);
+  const applyCrop = (file: File) => {
+    if (!editingImage || !previewUrls.current.has(editingImage.preview)) return;
+    const preview = createPreview(file);
+    contentEditorRef.current?.querySelector<HTMLImageElement>(`img[data-attachment-id="${editingImage.id}"]`)?.setAttribute('src', preview);
+    releasePreview(editingImage.preview);
+    setImages((current) => current.map((image) => image.id === editingImage.id ? { ...image, file, preview } : image));
+    setEditingId(null);
+  };
 
   const handleContentClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     const button = (event.target as Element).closest<HTMLButtonElement>('button[data-image-action]');
-    if (!button) return;
+    if (!button || submitting) return;
     const id = button.dataset.imageId;
     if (!id) return;
     if (button.dataset.imageAction === 'crop') setEditingId(id);
@@ -415,7 +404,7 @@ function CommunityComposer({ onCreated }: { onCreated: (post: CommunityFeedPost)
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!user || submitting) return;
+    if (!user || photosBusy) return;
     const normalizedTitle = title.trim();
     const normalizedTopic = topic.trim().replace(/^#+/, '');
     const editor = contentEditorRef.current;
@@ -429,20 +418,13 @@ function CommunityComposer({ onCreated }: { onCreated: (post: CommunityFeedPost)
 
     setSubmitting(true);
     setMessage('');
-    const uploadedPaths: string[] = [];
+    let uploadedPaths: string[] = [];
     let createdPostId: string | null = null;
     try {
       const configured = await loadSupabaseBrowserConfig();
       if (!configured) throw new Error('Supabase is not configured');
-      const imageUrls: string[] = [];
-      for (const image of images) {
-        const extension = image.file.type === 'image/png' ? 'png' : 'jpg';
-        const path = `${user.uid}/${crypto.randomUUID()}.${extension}`;
-        const { error: uploadError } = await supabase.storage.from('community-images').upload(path, image.file, { contentType: image.file.type, upsert: false });
-        if (uploadError) throw uploadError;
-        uploadedPaths.push(path);
-        imageUrls.push(supabase.storage.from('community-images').getPublicUrl(path).data.publicUrl);
-      }
+      uploadedPaths = await uploadCommunityPhotos(images, user.uid);
+      const imageUrls = uploadedPaths.map((path) => supabase.storage.from('community-images').getPublicUrl(path).data.publicUrl);
       const imageUrlById = new Map(images.map((image, index) => [image.id, imageUrls[index]]));
       editorCopy.querySelectorAll<HTMLImageElement>('img[data-attachment-id]').forEach((image) => {
         const url = imageUrlById.get(image.dataset.attachmentId ?? '');
@@ -488,7 +470,7 @@ function CommunityComposer({ onCreated }: { onCreated: (post: CommunityFeedPost)
       setTopic('');
       editor.innerHTML = '';
       contentSelectionRef.current = null;
-      images.forEach((image) => URL.revokeObjectURL(image.preview));
+      images.forEach((image) => releasePreview(image.preview));
       setImages([]);
       setOpen(false);
     } catch (error) {
@@ -517,8 +499,8 @@ function CommunityComposer({ onCreated }: { onCreated: (post: CommunityFeedPost)
       </div>
 
       {open && (
-        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-5" onMouseDown={(event) => { if (event.currentTarget === event.target && !submitting) setOpen(false); }}>
-        <form onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="community-composer-title" className="relative flex max-h-[92dvh] w-full max-w-2xl flex-col gap-3 overflow-y-auto rounded-t-3xl bg-white p-4 sm:rounded-3xl sm:p-6">
+        <ModalDialog label={t('글 작성', 'Create post')} className="backdrop:bg-black/55 sm:p-5" onDismiss={submitting ? undefined : () => setOpen(false)} dismissOnBackdrop>
+        <form onSubmit={submit} className="relative flex max-h-[92dvh] w-full max-w-2xl flex-col gap-3 overflow-y-auto rounded-t-3xl bg-white p-4 sm:rounded-3xl sm:p-6">
           <h2 id="community-composer-title" className="sr-only">{t('글 작성', 'Create post')}</h2>
           <span className="pointer-events-none absolute bottom-6 left-[35px] top-[60px] w-0.5 rounded-full bg-[#ddd6d1] sm:bottom-8 sm:left-[43px] sm:top-[68px]" aria-hidden />
           <button type="button" disabled={submitting} onClick={() => setOpen(false)} className="absolute right-3 top-3 z-10 rounded-full p-2 text-[#817873] hover:bg-[#f5f2ef]" aria-label={t('닫기', 'Close')}><FaXmark /></button>
@@ -544,7 +526,7 @@ function CommunityComposer({ onCreated }: { onCreated: (post: CommunityFeedPost)
                 placeholder={t('새로운 소식이 있나요?', "What's new?")}
                 aria-label={t('글 제목', 'Post title')}
                 className="mt-1 w-full bg-transparent text-base font-medium text-[#332d2a] outline-none placeholder:text-[#9a918b] sm:text-lg"
-                autoFocus
+                data-initial-focus
               />
             </div>
           </div>
@@ -561,149 +543,159 @@ function CommunityComposer({ onCreated }: { onCreated: (post: CommunityFeedPost)
             onClick={handleContentClick}
             className="ml-[52px] -mt-2 min-h-12 bg-transparent px-0 py-0 text-sm leading-6 text-[#332d2a] outline-none empty:before:pointer-events-none empty:before:text-[#9a918b] empty:before:content-[attr(data-placeholder)] sm:ml-[56px] [&_p]:min-h-6"
           />
-          <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple hidden onChange={selectImages} />
+          <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple hidden disabled={photosBusy} onChange={selectImages} />
           {message && <p className="ml-[52px] text-xs font-semibold text-alert sm:ml-[56px]" role="status">{message}</p>}
           <div className="ml-[52px] mt-1 flex items-center gap-2 pt-2 sm:ml-[56px]">
-            <button type="button" disabled={images.length >= MAX_IMAGES} onMouseDown={(event) => { event.preventDefault(); rememberContentSelection(); }} onClick={() => fileInputRef.current?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-full px-2 text-[#817873] transition hover:bg-[#f5f2ef] hover:text-primary1 disabled:opacity-40" aria-label={t('사진 추가', 'Add photos')} title={t('사진 추가', 'Add photos')}><FaImage className="text-2xl" aria-hidden />{images.length > 0 && <span className="text-xs font-bold">{images.length}/{MAX_IMAGES}</span>}</button>
+            <button type="button" disabled={photosBusy || images.length >= MAX_IMAGES} onMouseDown={(event) => { event.preventDefault(); rememberContentSelection(); }} onClick={() => fileInputRef.current?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-full px-2 text-[#817873] transition hover:bg-[#f5f2ef] hover:text-primary1 disabled:opacity-40" aria-label={t('사진 추가', 'Add photos')} title={t('사진 추가', 'Add photos')}><FaImage className="text-2xl" aria-hidden />{images.length > 0 && <span className="text-xs font-bold">{images.length}/{MAX_IMAGES}</span>}</button>
             <div className="ml-auto flex gap-2">
-            <button type="button" onClick={() => setOpen(false)} className="rounded-full px-4 py-2 text-sm font-bold text-[#817873] hover:bg-[#f5f2ef]">
+            <button type="button" disabled={submitting} onClick={() => setOpen(false)} className="rounded-full px-4 py-2 text-sm font-bold text-[#817873] hover:bg-[#f5f2ef]">
               {t('취소', 'Cancel')}
             </button>
-            <button type="submit" disabled={submitting} className="rounded-full bg-primary1 px-5 py-2 text-sm font-bold text-white transition hover:opacity-90 disabled:opacity-50">
+            <button type="submit" disabled={photosBusy} className="rounded-full bg-primary1 px-5 py-2 text-sm font-bold text-white transition hover:opacity-90 disabled:opacity-50">
               {submitting ? t('등록 중...', 'Publishing...') : t('게시하기', 'Post')}
             </button>
             </div>
           </div>
         </form>
-        </div>
+        </ModalDialog>
       )}
       {!open && message && <p className="mt-3 px-1 text-xs font-semibold text-alert" role="status">{message}</p>}
-      {editingId && (() => { const item = images.find((image) => image.id === editingId); return item ? <ImageEditor item={item} onCancel={() => setEditingId(null)} onApply={(file) => { const preview = URL.createObjectURL(file); contentEditorRef.current?.querySelector<HTMLImageElement>(`img[data-attachment-id="${editingId}"]`)?.setAttribute('src', preview); setImages((current) => current.map((image) => { if (image.id !== editingId) return image; URL.revokeObjectURL(image.preview); return { ...image, file, preview }; })); setEditingId(null); }} /> : null; })()}
+      {editingImage && <ImageEditor item={editingImage} onCancel={() => setEditingId(null)} onApply={applyCrop} />}
     </div>
   );
 }
 
-export default function CommunityPageContent({ initialPage }: { initialPage: CommunityFeedPage }) {
+function CommunityFeed({ search, sort, initialPage, createdPosts }: {
+  search: string;
+  sort: CommunitySort;
+  initialPage: CommunityFeedPage | null;
+  createdPosts: CommunityFeedPost[];
+}) {
   const { isEnglish } = useLanguage();
-  const [posts, setPosts] = useState(initialPage.posts);
-  const [cursor, setCursor] = useState(initialPage.nextCursor);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<CommunitySort>('latest');
-  const [sortOpen, setSortOpen] = useState(false);
+  const [page, setPage] = useState(initialPage);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(initialPage ? 'ready' : 'loading');
+  const request = useRef<AbortController | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const initialFilterRender = useRef(true);
 
-  const fetchPage = useCallback(async (nextCursor: string | null) => {
-    const params = new URLSearchParams({ sort });
-    if (nextCursor) params.set('cursor', nextCursor);
-    if (search.trim()) params.set('search', search.trim());
-    const response = await fetch(`/api/community/posts?${params.toString()}`);
-    if (!response.ok) throw new Error('Failed to load posts');
-    return response.json() as Promise<CommunityFeedPage>;
+  const loadPage = useCallback(async (cursor: string | null) => {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setStatus('loading');
+    try {
+      const params = new URLSearchParams({ sort });
+      if (search) params.set('search', search);
+      if (cursor) params.set('cursor', cursor);
+      const response = await fetch(`/api/community/posts?${params}`, { signal: controller.signal });
+      if (!response.ok) throw new Error('Failed to load posts');
+      const next = await response.json() as CommunityFeedPage;
+      if (controller.signal.aborted) return;
+      setPage((previous) => {
+        if (!cursor || !previous) return next;
+        const known = new Set(previous.posts.map((post) => post.id));
+        return { posts: [...previous.posts, ...next.posts.filter((post) => !known.has(post.id))], nextCursor: next.nextCursor };
+      });
+      setStatus('ready');
+    } catch {
+      if (!controller.signal.aborted) setStatus('error');
+    } finally {
+      if (request.current === controller) request.current = null;
+    }
   }, [search, sort]);
 
-  const loadMore = useCallback(async () => {
-    if (!cursor || loading) return;
-    setLoading(true);
-    setFailed(false);
-    try {
-      const page = await fetchPage(cursor);
-      setPosts((current) => {
-        const known = new Set(current.map((post) => post.id));
-        return [...current, ...page.posts.filter((post) => !known.has(post.id))];
-      });
-      setCursor(page.nextCursor);
-    } catch {
-      setFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [cursor, fetchPage, loading]);
+  useEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+  }, []);
 
   useEffect(() => {
-    if (initialFilterRender.current) {
-      initialFilterRender.current = false;
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setLoading(true);
-      setFailed(false);
-      void fetchPage(null)
-        .then((page) => { setPosts(page.posts); setCursor(page.nextCursor); })
-        .catch(() => setFailed(true))
-        .finally(() => setLoading(false));
-    }, 300);
+    if (initialPage) return;
+    const timer = window.setTimeout(() => void loadPage(null), 300);
     return () => window.clearTimeout(timer);
-  }, [fetchPage]);
+  }, [initialPage, loadPage]);
 
+  const cursor = page?.nextCursor;
   useEffect(() => {
     const sentinel = sentinelRef.current;
-    if (!sentinel || !cursor) return;
+    if (!sentinel || !cursor || status !== 'ready') return;
     const observer = new IntersectionObserver(
-      ([entry]) => { if (entry.isIntersecting) void loadMore(); },
+      ([entry]) => { if (entry.isIntersecting) void loadPage(cursor); },
       { rootMargin: '300px 0px' },
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [cursor, loadMore]);
+  }, [cursor, status, loadPage]);
 
+  let posts = page?.posts ?? [];
+  if (!search && sort === 'latest' && createdPosts.length) {
+    const createdIds = new Set(createdPosts.map((post) => post.id));
+    posts = [...createdPosts, ...posts.filter((post) => !createdIds.has(post.id))];
+  }
   return (
-    <section className="mx-auto flex w-full max-w-3xl flex-col pb-7 pt-2 sm:py-10">
-      <div className="mb-3 w-full">
-        <label className="flex min-h-[54px] w-full items-center gap-3 rounded-full border border-[#eadfd7] bg-white px-5 transition focus-within:border-primary1 focus-within:ring-2 focus-within:ring-primary1/15">
-          <FaMagnifyingGlass className="shrink-0 text-sm text-[#9a918b]" aria-hidden />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={40} placeholder={isEnglish ? 'Search by name' : '이름 검색'} className="min-w-0 flex-1 bg-transparent text-sm text-[#332d2a] outline-none placeholder:text-[#9a918b]" />
-        </label>
-      </div>
-      <CommunityComposer onCreated={(post) => { if (!search.trim() && sort === 'latest') setPosts((current) => [post, ...current]); }} />
-
-      <div className="mb-2 mt-3 flex w-full justify-start sm:mb-3">
-        <div className={`relative shrink-0 ${sortOpen ? 'z-[210]' : ''}`}>
-          <button
-            type="button"
-            onClick={() => setSortOpen((open) => !open)}
-            aria-haspopup="listbox"
-            aria-expanded={sortOpen}
-            className="inline-flex h-10 min-w-[132px] items-center justify-between gap-1.5 rounded-xl border border-[#dedede] bg-white px-2.5 text-sm font-bold text-[#332d2a] shadow-sm transition-all hover:border-primary1/50 hover:bg-[#faf8f7] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary1/25"
-          >
-            <span>{sort === 'likes' ? (isEnglish ? 'Most liked' : '좋아요 많은 순') : (isEnglish ? 'Latest' : '최신순')}</span>
-            <MdArrowDropDown className={`h-4 w-4 shrink-0 transition-transform ${sortOpen ? 'rotate-180' : ''}`} aria-hidden />
-          </button>
-          {sortOpen && <>
-            <button type="button" className="fixed inset-0 z-0 cursor-default" onClick={() => setSortOpen(false)} aria-label={isEnglish ? 'Close sort menu' : '정렬 메뉴 닫기'} />
-            <div role="listbox" aria-label={isEnglish ? 'Sort posts' : '게시글 정렬'} className="absolute left-0 top-full z-10 mt-2 w-full min-w-[160px] overflow-hidden rounded-xl border border-[#dedede] bg-white shadow-[0_8px_24px_rgba(51,45,42,0.14)] divide-y divide-[#ece8e5]">
-              {(['latest', 'likes'] as const).map((option) => {
-                const selected = sort === option;
-                const label = option === 'latest' ? (isEnglish ? 'Latest' : '최신순') : (isEnglish ? 'Most liked' : '좋아요 많은 순');
-                return <button key={option} type="button" role="option" aria-selected={selected} onClick={() => { setSort(option); setSortOpen(false); }} className={`flex min-h-10 w-full cursor-pointer items-center gap-3 px-4 py-2 text-left text-sm transition-colors ${selected ? 'bg-primary-soft/60 font-semibold text-primary1' : 'bg-white text-[#332d2a] hover:bg-[#faf8f7]'}`}>
-                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${selected ? 'border-primary1 bg-primary1 text-white' : 'border-[#cfcac7] bg-white'}`}>
-                    {selected && <MdCheck className="h-3.5 w-3.5" aria-hidden />}
-                  </span>
-                  {label}
-                </button>;
-              })}
-            </div>
-          </>}
-        </div>
-      </div>
-
+    <>
       {posts.length > 0 ? (
         <div className="flex flex-col gap-2 sm:gap-3">
           {posts.map((post) => <CommunityCard key={post.id} post={post} />)}
         </div>
-      ) : (
+      ) : status === 'ready' && (
         <div className="rounded-3xl border border-[#eadfd7] bg-white px-6 py-16 text-center text-sm text-[#817873]">
           {isEnglish ? 'No stories have been posted yet.' : '아직 등록된 이야기가 없어요.'}
         </div>
       )}
 
       <div ref={sentinelRef} className="flex min-h-24 items-center justify-center py-6" aria-live="polite">
-        {loading && <span className="text-sm font-semibold text-[#817873]">{isEnglish ? 'Loading more stories...' : '이야기를 더 불러오는 중...'}</span>}
-        {failed && <button type="button" onClick={() => void loadMore()} className="rounded-full border border-primary1/30 bg-white px-4 py-2 text-sm font-bold text-primary1">{isEnglish ? 'Try again' : '다시 불러오기'}</button>}
-        {!cursor && posts.length > 0 && <span className="text-xs text-[#9a918b]">{isEnglish ? 'You have reached the end.' : '모든 이야기를 확인했어요.'}</span>}
+        {status === 'loading' && <span className="text-sm font-semibold text-[#817873]">{isEnglish ? 'Loading more stories...' : '이야기를 더 불러오는 중...'}</span>}
+        {status === 'error' && <button type="button" onClick={() => void loadPage(page?.nextCursor ?? null)} className="rounded-full border border-primary1/30 bg-white px-4 py-2 text-sm font-bold text-primary1">{isEnglish ? 'Try again' : '다시 불러오기'}</button>}
+        {status === 'ready' && !page?.nextCursor && posts.length > 0 && <span className="text-xs text-[#9a918b]">{isEnglish ? 'You have reached the end.' : '모든 이야기를 확인했어요.'}</span>}
       </div>
+    </>
+  );
+}
+
+export default function CommunityPageContent({ initialPage }: { initialPage: CommunityFeedPage | null }) {
+  const { isEnglish } = useLanguage();
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<CommunitySort>('latest');
+  const [useInitialPage, setUseInitialPage] = useState(true);
+  const [createdPosts, setCreatedPosts] = useState<CommunityFeedPost[]>([]);
+
+  const resetFeed = () => {
+    setUseInitialPage(false);
+    setCreatedPosts([]);
+  };
+
+  return (
+    <section className="mx-auto flex w-full max-w-3xl flex-col pb-7 pt-2 sm:py-10">
+      <div className="mb-3 w-full">
+        <label className="flex min-h-[54px] w-full items-center gap-3 rounded-full border border-[#eadfd7] bg-white px-5 transition focus-within:border-primary1 focus-within:ring-2 focus-within:ring-primary1/15">
+          <FaMagnifyingGlass className="shrink-0 text-sm text-[#9a918b]" aria-hidden />
+          <input value={search} onChange={(event) => {
+            const value = event.target.value;
+            if (value.trim() !== search.trim()) resetFeed();
+            setSearch(value);
+          }} maxLength={40} placeholder={isEnglish ? 'Search by name' : '이름 검색'} className="min-w-0 flex-1 bg-transparent text-sm text-[#332d2a] outline-none placeholder:text-[#9a918b]" />
+        </label>
+      </div>
+      <CommunityComposer onCreated={(post) => {
+        if (!search.trim() && sort === 'latest') setCreatedPosts((current) => [post, ...current]);
+      }} />
+
+      <div className="mb-2 mt-3 flex w-full justify-start sm:mb-3">
+        <div className="relative">
+          <select
+            aria-label={isEnglish ? 'Sort posts' : '게시글 정렬'}
+            value={sort}
+            onChange={(event) => { resetFeed(); setSort(event.target.value === 'likes' ? 'likes' : 'latest'); }}
+            className="h-10 min-w-[132px] cursor-pointer appearance-none rounded-xl border border-[#dedede] bg-white pl-2.5 pr-8 text-sm font-bold text-[#332d2a] shadow-sm transition-colors hover:border-primary1/50 hover:bg-[#faf8f7] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary1/25"
+          >
+            <option value="latest">{isEnglish ? 'Latest' : '최신순'}</option>
+            <option value="likes">{isEnglish ? 'Most liked' : '좋아요 많은 순'}</option>
+          </select>
+          <MdArrowDropDown className="pointer-events-none absolute right-2.5 top-3 h-4 w-4" aria-hidden />
+        </div>
+      </div>
+
+      <CommunityFeed key={`${sort}:${search.trim()}`} sort={sort} search={search.trim()} initialPage={useInitialPage ? initialPage : null} createdPosts={createdPosts} />
     </section>
   );
 }

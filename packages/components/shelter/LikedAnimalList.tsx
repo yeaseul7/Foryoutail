@@ -11,7 +11,7 @@ import { useLanguage } from '@/lib/i18n/language';
 import CardImage from '../common/CardImage';
 import { normalizeAnimalImageUrl, shouldBypassNextImageOptimization } from '@/packages/utils/imageSource';
 
-function mapAnimalRow(row: ShelterAnimalRow): ShelterAnimalItem {
+function mapAnimalRow(row: Pick<ShelterAnimalRow, 'id'> & Partial<ShelterAnimalRow>): ShelterAnimalItem {
   const popfiles = Array.isArray(row.popfiles)
     ? row.popfiles.filter(
       (file): file is string => typeof file === 'string' && file.trim() !== '',
@@ -97,76 +97,62 @@ function mapAnimalRow(row: ShelterAnimalRow): ShelterAnimalItem {
 export default function LikedAnimalList({ userId, compact = false }: { userId?: string; compact?: boolean }) {
   const { t } = useLanguage();
   const { user } = useAuth();
-  const [animals, setAnimals] = useState<ShelterAnimalItem[]>([]);
-  const [loading, setLoading] = useState(true);
-
   const targetUserId = userId || user?.uid;
+  if (!targetUserId) {
+    return <div className="py-12 text-center text-gray-500">{t('사용자 정보를 불러올 수 없습니다.', 'Unable to load user information.')}</div>;
+  }
+  return <SavedAnimals key={targetUserId} userId={targetUserId} compact={compact} />;
+}
+
+async function fetchSavedAnimals(userId: string, compact: boolean, signal: AbortSignal) {
+  const { data: likes, error: likesError } = await supabase
+    .from('animal_likes')
+    .select('animal_id')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .abortSignal(signal);
+  if (likesError) throw likesError;
+
+  const ids: string[] = (likes ?? []).map((like) => String(like.animal_id ?? '').trim()).filter(Boolean);
+  if (!ids.length || signal.aborted) return [];
+
+  const animals = supabase.from('animals');
+  const query = compact ? animals.select('id,desertion_no,care_nm,org_nm,popfiles') : animals.select('*');
+  const { data, error } = await query
+    .in('id', ids)
+    .abortSignal(signal);
+  if (error) throw error;
+  const byId = new Map((data ?? []).map((row) => [row.id, mapAnimalRow(row)]));
+  return ids.map((id) => byId.get(id)).filter((animal): animal is ShelterAnimalItem => Boolean(animal));
+}
+
+function SavedAnimals({ userId, compact }: { userId: string; compact: boolean }) {
+  const { t } = useLanguage();
+  const [animals, setAnimals] = useState<ShelterAnimalItem[] | 'error' | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const fetchLikedAnimals = async () => {
-      if (!targetUserId) {
-        setLoading(false);
-        return;
-      }
-
-      try {
-        const { data: likes, error: likesError } = await supabase
-          .from('animal_likes')
-          .select('animal_id, created_at')
-          .eq('user_id', targetUserId)
-          .order('created_at', { ascending: false });
-
-        if (likesError) {
-          throw likesError;
-        }
-
-        const animalIds = (likes ?? [])
-          .map((row) =>
-            typeof row.animal_id === 'string' ? row.animal_id.trim() : '',
-          )
-          .filter(Boolean);
-
-        if (animalIds.length === 0) {
-          setAnimals([]);
-          return;
-        }
-
-        const { data: animalRows, error: animalsError } = await supabase
-          .from('animals')
-          .select('*')
-          .in('id', animalIds);
-
-        if (animalsError) {
-          throw animalsError;
-        }
-
-        const animalMap = new Map(
-          (animalRows ?? []).map((row) => [row.id, mapAnimalRow(row as ShelterAnimalRow)]),
-        );
-
-        setAnimals(
-          animalIds
-            .map((animalId) => animalMap.get(animalId))
-            .filter((animal): animal is ShelterAnimalItem => Boolean(animal)),
-        );
-      } catch (error) {
+    const controller = new AbortController();
+    fetchSavedAnimals(userId, compact, controller.signal)
+      .then((items) => { if (!controller.signal.aborted) setAnimals(items); })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
         console.error('좋아요한 동물 조회 중 오류 발생:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
+        setAnimals('error');
+      });
+    return () => controller.abort();
+  }, [userId, compact, attempt]);
 
-    void fetchLikedAnimals();
-  }, [targetUserId]);
+  if (animals === null) return <Loading />;
 
-  if (loading) {
-    return <Loading />;
-  }
-
-  if (!targetUserId) {
+  if (animals === 'error') {
     return (
       <div className="py-12 text-center text-gray-500">
-        {t('사용자 정보를 불러올 수 없습니다.', 'Unable to load user information.')}
+        <p role="alert">{t('찜한 동물을 불러오지 못했습니다.', 'Could not load saved animals.')}</p>
+        <button type="button" className="mt-3 font-semibold text-primary1" onClick={() => {
+          setAnimals(null);
+          setAttempt((value) => value + 1);
+        }}>{t('다시 불러오기', 'Try again')}</button>
       </div>
     );
   }
@@ -181,45 +167,39 @@ export default function LikedAnimalList({ userId, compact = false }: { userId?: 
 
   if (compact) {
     return (
-      <div className="grid w-full grid-cols-2 gap-1 sm:grid-cols-3 sm:gap-2" role="list" aria-label={t('찜한 구조 동물 목록', 'Saved shelter animals')}>
-        {animals.map((animal, index) => {
+      <ul className="grid w-full grid-cols-2 gap-1 sm:grid-cols-3 sm:gap-2" aria-label={t('찜한 구조 동물 목록', 'Saved shelter animals')}>
+        {animals.map((animal) => {
           const image = normalizeAnimalImageUrl(animal.popfile || animal.popfile1 || '/static/images/notfound_img_700.jpg');
           const shelterName = animal.careNm?.trim() || animal.orgNm?.trim() || t('보호소 확인', 'Check shelter');
-          return <Link
-            key={`${animal.id ?? animal.desertionNo}-${animal.noticeNo ?? index}`}
+          return <li key={animal.id}><Link
             href={`/${animal.desertionNo}`}
             target="_blank"
             rel="noopener noreferrer"
-            role="listitem"
-            className="group relative aspect-square overflow-hidden bg-[#f5f2ef]"
+            className="group relative block aspect-square overflow-hidden bg-[#f5f2ef]"
             aria-label={t(`${shelterName} 동물 공고 보기`, `View animal listing from ${shelterName}`)}
           >
             <CardImage src={image} alt="" sizes="(max-width: 640px) 50vw, 320px" className="object-cover transition duration-200 group-hover:scale-105" unoptimized={shouldBypassNextImageOptimization(image)} />
             <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/75 to-transparent px-3 pb-3 pt-10">
               <p className="truncate text-sm font-bold text-white">{shelterName}</p>
             </div>
-          </Link>;
+          </Link></li>;
         })}
-      </div>
+      </ul>
     );
   }
 
   return (
     <div className="w-full">
-      <div
+      <ul
         className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5"
-        role="list"
         aria-label={t('좋아요한 구조 동물 목록', 'Saved shelter animals')}
       >
-        {animals.map((animal, index) => (
-          <div
-            key={`${animal.id ?? animal.desertionNo}-${animal.noticeNo ?? index}`}
-            className="min-w-0"
-          >
+        {animals.map((animal) => (
+          <li key={animal.id} className="min-w-0">
             <AbandonedCard shelterAnimal={animal} />
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }
