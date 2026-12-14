@@ -52,14 +52,16 @@ test('배너와 기본 버튼에 브랜드 색을 적용하고 호버에서도 �
 
 test('홈 배너가 세 장을 펼쳐 보여주고 오른쪽 카드를 중앙으로 회전시킨다', async ({ page }) => {
   await page.clock.install();
-  const requests: URL[] = [];
-  await page.route('**/api/shelter-data?**', (route) => {
-    const url = new URL(route.request().url());
-    if (url.searchParams.get('numOfRows') !== '3') return route.continue();
-    requests.push(url);
-    return route.fulfill({ json: { response: { body: {
-      pageNo: 2, totalCount: 4, items: { item: [{ desertionNo: '1234', kindNm: '테스트 동물' }] },
-    } } } });
+  const requests: string[] = [];
+  const nextCursor = '2026-01-01.1234';
+  await page.route('**/api/featured-animals?**', route => {
+    const cursor = new URL(route.request().url()).searchParams.get('after')!;
+    requests.push(cursor);
+    const last = cursor === nextCursor;
+    const items = Array.from({ length: last ? 1 : 12 }, (_, i) => ({
+      desertionNo: String(last ? 999 : 1000 + i), kindNm: '테스트 동물',
+    }));
+    return route.fulfill({ json: { items, nextCursor: last ? null : nextCursor } });
   });
   await page.goto('/?lang=ko', { waitUntil: 'domcontentloaded' });
   const banner = page.getByRole('region', { name: /년에 가족을 기다리는 아이들/ });
@@ -83,8 +85,14 @@ test('홈 배너가 세 장을 펼쳐 보여주고 오른쪽 카드를 중앙으
   await page.clock.fastForward(6000);
   await expect(link).toHaveAttribute('href', first!);
   await banner.getByRole('button', { name: '자동 전환 재생' }).click();
+  await page.evaluate(() => window.scrollTo({ top: 1200, behavior: 'instant' }));
+  await expect(banner).not.toBeInViewport();
+  await page.clock.fastForward(7000);
+  await expect(link).toHaveAttribute('href', first!);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect(banner).toBeInViewport();
   const seen = new Set([first]);
-  for (let i = 0; i < 2; i++) {
+  for (let i = 1; i < 25; i++) {
     const before = await center.getByRole('link').getAttribute('href');
     const next = await right.getByRole('link').getAttribute('href');
     await page.clock.fastForward(7000);
@@ -93,11 +101,12 @@ test('홈 배너가 세 장을 펼쳐 보여주고 오른쪽 카드를 중앙으
     await expect(cards).toHaveCount(3);
     await expect.poll(async () => seen.has(await link.getAttribute('href'))).toBe(false);
     seen.add(await link.getAttribute('href'));
+    if (i < 8) expect(requests).toHaveLength(0);
+    if (i === 12) await expect(link).toHaveAttribute('href', '/1000');
+    if (i === 24) await expect(link).toHaveAttribute('href', '/999');
   }
-  await expect(right.getByRole('link')).toHaveAttribute('href', '/1234');
-  await page.clock.fastForward(7000);
-  await expect(link).toHaveAttribute('href', '/1234');
-  expect(requests.map((url) => [url.searchParams.get('pageNo'), url.searchParams.get('sort')])).toEqual([['2', 'notice']]);
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toBe(nextCursor);
   await page.clock.fastForward(7000);
   await expect(link).toHaveAttribute('href', first!);
 });

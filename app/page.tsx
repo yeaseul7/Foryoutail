@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import PageTemplate from '@/packages/components/base/PageTemplate';
 import PageFooter from '@/packages/components/base/PageFooter';
 import AdoptionSearchView from '@/packages/components/shelter/AdoptionSearchView';
+import { getFeaturedAnimals } from '@/lib/server/featured-animals';
 import HeroBanner from '@/packages/components/common/HeroBanner';
 import AbandonedCardSkeleton from '@/packages/components/skeleton/AbandonedCardSkeleton';
 import { generateDefaultMetadata, getBaseUrl } from '@/packages/utils/metadata';
@@ -63,7 +64,7 @@ export default async function Shelter({
       sort: filters.sortOrder,
       listQuick: listQuickFilter === 'noticeEnding' ? listQuickFilter : undefined,
     }),
-    getCachedShelterAnimals({ pageNo: '1', numOfRows: '3', sort: 'notice' }),
+    getFeaturedAnimals(null),
   ]);
   const items = applyListQuickFilter(applyShelterClientFilters(result.items, filters), listQuickFilter);
 

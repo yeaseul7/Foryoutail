@@ -3,69 +3,79 @@
 import Link from 'next/link';
 import { type PointerEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { MdPause, MdPlayArrow, MdChevronRight } from 'react-icons/md';
-import { fetchShelterAnimalData, type FetchShelterAnimalDataResult } from '@/lib/client/shelter';
-import { parseShelterUrlFilters } from '@/lib/shelter/urlFilters';
+import type { FeaturedAnimalPage } from '@/lib/server/featured-animals';
 import { animalBreedLabel } from '@/lib/i18n/animal-labels';
 import { useLanguage } from '@/lib/i18n/language';
 import { normalizeAnimalImageUrl } from '@/packages/utils/imageSource';
 import CardImage from './CardImage';
 import styles from './HeroBanner.module.css';
 
-const latestFilters = { ...parseShelterUrlFilters({}).filters, upKindCd: null };
-
-export default function HeroBanner({ initialPage, year }: { initialPage: FetchShelterAnimalDataResult; year: string }) {
+export default function HeroBanner({ initialPage, year }: { initialPage: FeaturedAnimalPage; year: string }) {
   const { t, isEnglish } = useLanguage();
   const [deck, setDeck] = useState(initialPage.items);
-  const [nextPage, setNextPage] = useState(initialPage.hasMore ? 2 : null);
+  const [nextCursor, setNextCursor] = useState(initialPage.nextCursor);
+  const [requestedCursor, setRequestedCursor] = useState<string | null>(null);
   const [position, setPosition] = useState(0);
+  const seenIds = useRef(new Set(initialPage.items.map(item => item.desertionNo)));
   const stage = useRef<HTMLDivElement>(null);
+  const inView = useRef(true);
   const touch = useRef<{ id: number; x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
   const [playing, setPlaying] = useState<boolean | null>(null);
-  const canAdvance = initialPage.items.length > 1 || initialPage.hasMore;
+  const canAdvance = deck.length > 1;
 
   useEffect(() => {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const respectPreference = () => setPlaying(!motion.matches);
     respectPreference();
     motion.addEventListener('change', respectPreference);
-    return () => motion.removeEventListener('change', respectPreference);
+    const observer = new IntersectionObserver(([entry]) => { inView.current = entry.isIntersecting; });
+    if (stage.current) observer.observe(stage.current);
+    return () => {
+      observer.disconnect();
+      motion.removeEventListener('change', respectPreference);
+    };
   }, []);
 
-  const needsNextPage = nextPage !== null && position + 2 >= deck.length;
   useEffect(() => {
-    if (!needsNextPage || nextPage === null) return;
+    if (!requestedCursor) return;
     const controller = new AbortController();
-    let retry: number;
-    async function load(page: number) {
+    async function load(cursor: string) {
       try {
-        const more = await fetchShelterAnimalData(page, latestFilters, undefined, 3, controller.signal);
+        const response = await fetch(`/api/featured-animals?after=${encodeURIComponent(cursor)}`, { signal: controller.signal });
+        if (!response.ok) throw new Error('Failed to fetch featured animals');
+        const more: FeaturedAnimalPage = await response.json();
         if (controller.signal.aborted) return;
-        setDeck((items) => [...items, ...more.items]);
-        setNextPage(more.hasMore && more.items.length ? page + 1 : null);
+        const fresh = more.items.filter(item => {
+          if (seenIds.current.has(item.desertionNo)) return false;
+          seenIds.current.add(item.desertionNo);
+          return true;
+        });
+        setDeck(items => [...items, ...fresh]);
+        setNextCursor(more.nextCursor);
       } catch {
-        if (!controller.signal.aborted) retry = window.setTimeout(() => void load(page), 7000);
+        if (!controller.signal.aborted) setRequestedCursor(null);
       }
     }
-    void load(nextPage);
-    return () => {
-      controller.abort();
-      window.clearTimeout(retry);
-    };
-  }, [needsNextPage, nextPage]);
+    void load(requestedCursor);
+    return () => controller.abort();
+  }, [requestedCursor]);
 
   const move = useCallback((direction: -1 | 1) => {
     if (!canAdvance) return;
-    setPosition((current) => {
-      const target = current + direction;
-      return nextPage !== null && target >= deck.length ? current : target;
-    });
-  }, [canAdvance, deck.length, nextPage]);
+    const target = position + direction;
+    const index = target < 0 ? 1 - target : target;
+    if (nextCursor && index >= deck.length - 4) {
+      setRequestedCursor(nextCursor);
+      if (index >= deck.length - 1) return;
+    }
+    setPosition(target);
+  }, [canAdvance, deck.length, nextCursor, position]);
 
   useEffect(() => {
     if (!playing || !canAdvance) return;
     const timer = window.setInterval(() => {
-      if (!document.hidden && !touch.current && !stage.current?.contains(document.activeElement)) void move(1);
+      if (inView.current && !document.hidden && !touch.current && !stage.current?.contains(document.activeElement)) void move(1);
     }, 7000);
     return () => window.clearInterval(timer);
   }, [canAdvance, move, playing, position]);
@@ -117,10 +127,12 @@ export default function HeroBanner({ initialPage, year }: { initialPage: FetchSh
   }
 
   function cardAt(offset: number) {
-    if (nextPage !== null && offset >= deck.length) return undefined;
-    // Before the newest listing, cycle through the initial three previews.
-    const items = offset < 0 ? initialPage.items : deck;
-    return items[(offset % items.length + items.length) % items.length];
+    if (!deck.length) return undefined;
+    const distance = Math.abs(offset) % deck.length;
+    // Keep the three newest cards visible at the start. Backward discovery
+    // follows the third card into the same feed, and retraces on reversal.
+    if (offset < 0 && distance > 0) return deck[1 + distance % (deck.length - 1)];
+    return deck[distance];
   }
   const animal = cardAt(position);
   const cards = [animal, deck.length > 1 ? cardAt(position + 1) : undefined, deck.length > 2 ? cardAt(position - 1) : undefined];
@@ -137,7 +149,7 @@ export default function HeroBanner({ initialPage, year }: { initialPage: FetchSh
           </h1>
           {animal && <p className="mt-3 font-semibold">{[breed, animal.careNm].filter(Boolean).join(' · ')}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            {href && <Link href={href} className="ui-button ui-button-outline h-9">{t('공고 보기', 'View listing')}<MdChevronRight aria-hidden /></Link>}
+            {href && <Link href={href} prefetch={false} className="ui-button ui-button-outline h-9">{t('공고 보기', 'View listing')}<MdChevronRight aria-hidden /></Link>}
             {canAdvance && <button type="button" disabled={playing === null} onClick={() => setPlaying(!playing)} className="grid size-9 place-items-center rounded-full hover:bg-white" aria-label={playing ? t('자동 전환 일시정지', 'Pause rotation') : t('자동 전환 재생', 'Start rotation')}>
               {playing ? <MdPause aria-hidden /> : <MdPlayArrow aria-hidden />}
             </button>}
@@ -154,7 +166,7 @@ export default function HeroBanner({ initialPage, year }: { initialPage: FetchSh
           {cards.map((card, index) => {
             if (!card) return null;
             const label = animalBreedLabel(card.kindNm, isEnglish) || t('품종 미상', 'Unknown breed');
-            const image = normalizeAnimalImageUrl(card.popfile1 || card.popfile || '/static/images/notfound_img_700.jpg');
+            const image = normalizeAnimalImageUrl(card.image || '/static/images/notfound_img_700.jpg');
             const preview = <>
               <div className={styles.photo}>
                 <CardImage key={image} src={image} alt="" sizes="(min-width: 768px) 23vw, 40vw" className="object-cover" priority={position === 0 && index === 0} unoptimized />
