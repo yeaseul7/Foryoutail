@@ -26,7 +26,7 @@
     "react-window": "^1.8.11"
   },
   "devDependencies": {
-    "@opennextjs/cloudflare": "^1.19.4",
+    "@opennextjs/cloudflare": "^1.21.0",
     "@playwright/test": "^1.62.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
@@ -39,6 +39,6 @@
     "sass": "^1.94.2",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "wrangler": "^4.43.0"
+    "wrangler": "^4.173.1"
   }
 }
