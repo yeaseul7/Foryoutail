@@ -1,15 +1,10 @@
 export default function AbandonedCardSkeleton() {
   return (
-    <article className="flex h-full w-full max-w-full animate-pulse flex-col overflow-hidden rounded-xl border-2 border-[#bfd7e8] bg-white shadow-sm">
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-gray-200">
-        <div className="h-full w-full bg-gray-300" />
-      </div>
-
-      <div className="flex flex-1 flex-col gap-2 px-3 pb-3 pt-3">
-        <div className="h-4 w-2/3 rounded bg-gray-200" />
-        <div className="h-3 w-1/2 rounded bg-gray-200" />
-        <div className="h-3 w-4/5 rounded bg-gray-200" />
-      </div>
+    <article aria-hidden className="flex w-full animate-pulse flex-col gap-2">
+      <div className="aspect-[4/3] w-full rounded-lg bg-surface-muted" />
+      <div className="mt-1 h-5 w-1/2 rounded-sm bg-surface-muted" />
+      <div className="h-4 w-2/3 rounded-sm bg-surface-muted" />
+      <div className="h-4 w-3/5 rounded-sm bg-surface-muted" />
     </article>
   );
 }

@@ -11,7 +11,7 @@ export default function UserProfile({
   sizeClass,
   existName,
   iconSize,
-  nameClassName = 'text-sm text-gray-700',
+  nameClassName = 'text-sm text-text1',
 }: {
   profileUrl: string;
   profileName: string;
@@ -40,9 +40,9 @@ export default function UserProfile({
         </div>
       ) : (
         <div
-          className={`flex justify-center items-center bg-gray-200 rounded-full shrink-0 aspect-square ${sizeClass}`}
+          className={`flex justify-center items-center bg-border rounded-full shrink-0 aspect-square ${sizeClass}`}
         >
-          <PiDogFill className={`text-gray-500 ${iconSize}`} />
+          <PiDogFill className={`text-text2 ${iconSize}`} />
         </div>
       )}
       {existName && (

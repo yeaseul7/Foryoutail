@@ -1,0 +1,52 @@
+.stage {
+  position: relative;
+  isolation: isolate;
+  touch-action: pan-y pinch-zoom;
+  width: 100%;
+  max-width: 48rem;
+  justify-self: center;
+  aspect-ratio: 2.15;
+}
+
+.card {
+  --center: translate(-50%, -50%) scale(1);
+  --left: translate(-121%, -50%) scale(.77);
+  --right: translate(21%, -50%) scale(.77);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 39%;
+  padding: clamp(4px, .6vw, 9px);
+  border-radius: .8rem;
+  background: white;
+  box-shadow: 0 6px 18px rgb(66 48 19 / 13%);
+  transition: transform 1200ms cubic-bezier(.22,.7,.2,1);
+}
+
+.card[data-position="center"] { z-index: 3; transform: var(--center); }
+.card[data-position="left"] { z-index: 2; transform: var(--left); }
+.card[data-position="right"] { z-index: 1; transform: var(--right); }
+
+.stage[data-dragging] .card {
+  transition: none;
+  transform: translateX(var(--drag-x, 0px)) var(--drag-start);
+}
+
+.photo {
+  position: relative;
+  aspect-ratio: 1.52;
+  overflow: hidden;
+  border-radius: .55rem;
+  background: var(--color-surface-muted);
+}
+
+.caption { padding: .35em .2em .15em; }
+.caption strong, .caption span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.caption strong { font-size: clamp(.8rem, 1.25vw, 1.125rem); }
+.caption span { font-size: clamp(.68rem, 1vw, .85rem); color: var(--color-text2); }
+.card a { display: block; border-radius: inherit; }

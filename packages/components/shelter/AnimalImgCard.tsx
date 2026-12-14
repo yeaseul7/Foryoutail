@@ -32,9 +32,9 @@ export default function AnimalImgCard({
   const hasMultipleImages = animalImgList.length > 1;
 
   return (
-    <div className="mx-auto flex w-full max-w-[19rem] flex-col gap-3 sm:max-w-[24rem] lg:max-w-none lg:gap-4">
-      <div className="relative w-full aspect-square bg-gray-100 rounded-2xl overflow-hidden">
-        <CardImage
+    <div className="mx-auto flex w-full flex-col gap-3 lg:gap-4">
+      <div className="relative w-full aspect-square bg-surface-muted rounded-2xl overflow-hidden">
+        <CardImage key={normalizedMainImage}
           src={normalizedMainImage}
           alt={animalData?.desertionNo || t('동물 이미지', 'Animal photo')}
           className="object-cover"
@@ -50,7 +50,7 @@ export default function AnimalImgCard({
               onClick={() => setSelectedImageIndex((index) => Math.max(0, index - 1))}
               disabled={selectedImageIndex === 0}
               aria-label={t('이전 사진', 'Previous photo')}
-              className="absolute left-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white shadow-md backdrop-blur-sm transition hover:bg-black/60 disabled:pointer-events-none disabled:opacity-25"
+              className="absolute left-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition hover:bg-black/60 disabled:pointer-events-none disabled:opacity-25"
             >
               <MdChevronLeft className="h-7 w-7" aria-hidden />
             </button>
@@ -59,7 +59,7 @@ export default function AnimalImgCard({
               onClick={() => setSelectedImageIndex((index) => Math.min(animalImgList.length - 1, index + 1))}
               disabled={selectedImageIndex === animalImgList.length - 1}
               aria-label={t('다음 사진', 'Next photo')}
-              className="absolute right-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white shadow-md backdrop-blur-sm transition hover:bg-black/60 disabled:pointer-events-none disabled:opacity-25"
+              className="absolute right-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition hover:bg-black/60 disabled:pointer-events-none disabled:opacity-25"
             >
               <MdChevronRight className="h-7 w-7" aria-hidden />
             </button>
@@ -78,7 +78,7 @@ export default function AnimalImgCard({
           className="h-12 w-12 shrink-0 object-contain sm:h-14 sm:w-14"
         />
         <div className="relative flex min-h-12 flex-1 items-center rounded-lg bg-primary-soft px-3 py-2 before:absolute before:-left-2 before:top-1/2 before:-translate-y-1/2 before:border-y-[7px] before:border-r-[9px] before:border-y-transparent before:border-r-primary-soft sm:min-h-14 sm:px-4">
-          <p className="whitespace-pre-line text-[11px] font-bold leading-4 text-primary1 sm:text-xs sm:leading-5">
+          <p className="whitespace-pre-line text-xs font-bold leading-4 text-primary-ink sm:text-xs sm:leading-5">
             {t(
               'matchichi와 함께 인연을 찾아주셔서 감사합니다.\n작은 관심이 큰 힘이 됩니다',
               'Thank you for finding a connection with matchichi.\nYour care makes a meaningful difference.',

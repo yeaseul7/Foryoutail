@@ -49,7 +49,7 @@ test('마이페이지에서 헤더와 본문이 프로필을 한 번만 조회�
   await page.goto('/mypage?lang=ko');
   await expect(page.getByRole('heading', { name: '공개 프로필' })).toBeVisible();
   await expect(page.getByRole('link', { name: '프로필', exact: true }).getByRole('img', { name: '공개 프로필' })).toBeVisible();
-  await expect(page.getByText('작성한 게시글이 없습니다.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '찜한 동물' })).toBeVisible();
   expect(requests).toEqual({ reads: 1, writes: 1 });
 
   await page.getByRole('button', { name: '닉네임 수정' }).click();
@@ -58,57 +58,6 @@ test('마이페이지에서 헤더와 본문이 프로필을 한 번만 조회�
   await expect(page.getByRole('heading', { name: '수정한 프로필' })).toBeVisible();
   await expect(page.getByRole('link', { name: '프로필', exact: true }).getByRole('img', { name: '수정한 프로필' })).toBeVisible();
   expect(requests).toEqual({ reads: 2, writes: 2 });
-});
-
-test('좋아요 5개를 한 번에 조회하고 읽기 재시도·쓰기 실패 후에도 개수를 보존한다', async ({ page }) => {
-  await signInFixture(page);
-  const ids = Array.from({ length: 5 }, (_, i) => `00000000-0000-4000-8000-00000000000${i + 2}`);
-  const reads: URL[] = [];
-  const writes: string[] = [];
-  await page.route('**/api/community/posts?**', async (route) => {
-    await route.fulfill({ json: { nextCursor: null, posts: ids.map((id) => ({
-      id, slug: id, title: id, topic: null, excerpt: '', imageUrl: null, authorName: '테스트',
-      likesCount: 2, shareCount: 0, commentCount: 0, createdAt: '2026-01-01T00:00:00Z',
-    })) } });
-  });
-  await page.route(/\/rest\/v1\/post_likes(?:\?|$)/, async (route) => {
-    const method = route.request().method();
-    if (method === 'GET') {
-      const url = new URL(route.request().url());
-      if (!url.searchParams.get('post_id')?.includes(ids[0])) return route.fulfill({ json: [] });
-      reads.push(url);
-      return route.fulfill(reads.length === 1 ? { status: 403, json: {} } : { json: [{ post_id: ids[0] }] });
-    }
-    writes.push(method);
-    return route.fulfill(writes.length === 1 ? { status: 403, json: {} } : { status: 204 });
-  });
-
-  await page.goto('/community?lang=ko');
-  await expect(page.getByRole('button', { name: /테스트 계정님/ })).toBeVisible();
-  await page.getByPlaceholder('이름 검색').fill('일괄 조회');
-  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: ids[0] }) });
-  const retry = page.getByRole('button', { name: '좋아요 다시 불러오기' });
-  await expect(retry).toHaveCount(5);
-  expect(reads).toHaveLength(1);
-  expect(reads[0].searchParams.get('user_id')).toBe(`eq.${uid}`);
-  expect(reads[0].searchParams.get('post_id')).toBe(`in.(${ids.join(',')})`);
-  await card.getByRole('button', { name: '좋아요 다시 불러오기' }).click();
-  const like = card.getByRole('button', { name: /좋아요 \d+개/ });
-  await expect(like).toHaveAttribute('aria-pressed', 'true');
-  expect(reads).toHaveLength(2);
-  expect(writes).toEqual([]);
-  await like.click();
-  await expect(card.getByRole('status')).toContainText('좋아요를 저장하지 못했어요.');
-  await expect(like).toHaveAccessibleName('좋아요 2개');
-  await expect(like).toHaveAttribute('aria-pressed', 'true');
-  await like.click();
-  await expect(like).toHaveAccessibleName('좋아요 1개');
-  await expect(like).toHaveAttribute('aria-pressed', 'false');
-  await like.click();
-  await expect(like).toHaveAccessibleName('좋아요 2개');
-  await expect(like).toHaveAttribute('aria-pressed', 'true');
-  await expect(like).toBeEnabled();
-  expect(writes).toEqual(['DELETE', 'DELETE', 'POST']);
 });
 
 test('프로필을 읽는 중 로그아웃하면 이전 계정의 요청을 취소한다', async ({ page }) => {
@@ -147,7 +96,6 @@ test('찜한 동물 썸네일 조회 실패 후 다시 열면 필요한 필드�
     return route.fulfill({ json: ['a', 'b'].map((id) => ({ id, desertion_no: id, care_nm: id, popfiles: [] })) });
   });
   await page.goto('/mypage?lang=ko');
-  await page.getByRole('button', { name: '찜한 동물' }).click();
   await expect(page.getByRole('alert').filter({ hasText: '찜한 동물을 불러오지 못했습니다.' })).toBeVisible();
   await page.getByRole('button', { name: '다시 불러오기' }).click();
   const links = page.getByRole('list', { name: '찜한 구조 동물 목록' }).getByRole('link');
@@ -188,4 +136,30 @@ test('이미지 검색 한 번에 남은 횟수를 한 번 확인하고 한 번 
   expect(lookups - before).toBe(1);
   expect(remaining).toEqual([6]);
   expect(imageRequests).toBe(1);
+});
+
+test('사진 위 찜 버튼으로 공고를 저장하고 키보드로 해제한다', async ({ page }) => {
+  await signInFixture(page);
+  const writes: string[] = [];
+  await page.route(/\/rest\/v1\/animal_likes(?:\?|$)/, (route) => {
+    const method = route.request().method();
+    if (method === 'GET') return route.fulfill({ json: [] });
+    writes.push(method);
+    return route.fulfill({ status: 204 });
+  });
+  await page.route('**/api/shelter-data?**', (route) => route.fulfill({
+    json: { response: { body: { pageNo: 1, totalCount: 1, items: { item: [
+      { id: 'saved-cat', desertionNo: 'saved-cat', processState: 'protect' },
+    ] } } } },
+  }));
+  await page.goto('/?lang=ko');
+  await expect(page.getByRole('link', { name: '프로필', exact: true })).toBeVisible();
+  await page.getByRole('radio', { name: '고양이' }).check();
+  const card = page.getByRole('article').filter({ has: page.locator('a[href="/saved-cat"]') });
+  await card.getByRole('button', { name: '찜하기' }).click();
+  const saved = card.getByRole('button', { name: '찜 해제' });
+  await expect(saved).toHaveAttribute('aria-pressed', 'true');
+  await saved.press('Enter');
+  await expect(card.getByRole('button', { name: '찜하기' })).toHaveAttribute('aria-pressed', 'false');
+  expect(writes).toEqual(['POST', 'DELETE']);
 });

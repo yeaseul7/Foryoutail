@@ -94,45 +94,45 @@ function FeedbackBoardItems({ viewer }: { viewer: string }) {
     <section className="mx-auto w-full max-w-4xl py-5 sm:py-10">
       <div className="mb-4 flex items-center justify-between gap-3 px-1">
         <div>
-          <h1 className="text-xl font-bold text-[#332d2a] sm:text-2xl">건의함 관리</h1>
-          <p className="mt-1 text-sm text-[#817873]">최근 접수된 건의 최대 100개</p>
+          <h1 className="type-h1 text-text1">건의함 관리</h1>
+          <p className="mt-1 text-sm text-text2">최근 접수된 건의 최대 100개</p>
         </div>
-        <button type="button" onClick={() => void loadItems()} disabled={loading || !signedIn} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-[#5f5752] shadow-sm hover:bg-primary-soft disabled:opacity-50">
+        <button type="button" onClick={() => void loadItems()} disabled={loading || !signedIn} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-text2 hover:bg-primary-soft disabled:opacity-50">
           <MdRefresh className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden />
           새로고침
         </button>
       </div>
 
-      {error && <p role="alert" className="mb-3 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</p>}
-      <div className="overflow-hidden rounded-2xl border border-[#eadfd7] bg-white shadow-sm">
+      {error && <p role="alert" className="mb-3 rounded-xl bg-alert/10 px-4 py-3 text-sm font-medium text-alert-ink">{error}</p>}
+      <div className="overflow-hidden rounded-2xl border border-border bg-white">
         {loading ? (
-          <p className="px-5 py-12 text-center text-sm text-[#817873]">불러오는 중...</p>
+          <p className="px-5 py-12 text-center text-sm text-text2">불러오는 중...</p>
         ) : items.length === 0 && !error ? (
-          <p className="px-5 py-12 text-center text-sm text-[#817873]">접수된 건의가 없습니다.</p>
+          <p className="px-5 py-12 text-center text-sm text-text2">접수된 건의가 없습니다.</p>
         ) : (
-          <ul className="divide-y divide-[#eee7e2]">
+          <ul className="divide-y divide-border">
             {items.map((item) => {
               const expanded = expandedId === item.id;
               return (
                 <li key={item.id}>
-                  <button type="button" onClick={() => setExpandedId(expanded ? null : item.id)} className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-4 text-left hover:bg-[#fffaf7] sm:px-5">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${item.category === 'bug' ? 'bg-red-50 text-red-600' : 'bg-primary-soft text-primary1'}`}>{CATEGORY_LABEL[item.category]}</span>
+                  <button type="button" onClick={() => setExpandedId(expanded ? null : item.id)} className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-4 text-left hover:bg-surface-warm sm:px-5">
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${item.category === 'bug' ? 'bg-alert/10 text-alert-ink' : 'bg-primary-soft text-primary-ink'}`}>{CATEGORY_LABEL[item.category]}</span>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold text-[#332d2a]">{item.content}</span>
-                      <span className="mt-1 block text-xs text-[#9a918b]">{item.dateLabel} · {STATUS_LABEL[item.status]}</span>
+                      <span className="block truncate text-sm font-semibold text-text1">{item.content}</span>
+                      <span className="mt-1 block text-xs text-text2">{item.dateLabel} · {STATUS_LABEL[item.status]}</span>
                     </span>
-                    {expanded ? <MdExpandLess className="h-5 w-5 text-[#817873]" /> : <MdExpandMore className="h-5 w-5 text-[#817873]" />}
+                    {expanded ? <MdExpandLess className="h-5 w-5 text-text2" /> : <MdExpandMore className="h-5 w-5 text-text2" />}
                   </button>
                   {expanded && (
-                    <div className="bg-[#fffdfb] px-4 pb-5 pt-1 sm:px-5">
-                      <p className="whitespace-pre-wrap break-words text-sm leading-6 text-[#4f4844]">{item.content}</p>
-                      <dl className="mt-4 grid gap-2 text-xs text-[#817873] sm:grid-cols-2">
+                    <div className="bg-surface-warm px-4 pb-5 pt-1 sm:px-5">
+                      <p className="whitespace-pre-wrap break-words text-sm leading-6 text-text1">{item.content}</p>
+                      <dl className="mt-4 grid gap-2 text-xs text-text2 sm:grid-cols-2">
                         <div><dt className="inline font-semibold">답변 이메일: </dt><dd className="inline">{item.contact_email || '없음'}</dd></div>
                         <div><dt className="inline font-semibold">회원 ID: </dt><dd className="inline break-all">{item.user_id || '비회원'}</dd></div>
                       </dl>
                       <div className="mt-4 flex flex-wrap gap-2">
                         {(Object.keys(STATUS_LABEL) as FeedbackItem['status'][]).map((status) => (
-                          <button key={status} type="button" disabled={updatingId === item.id || item.status === status} onClick={() => void updateStatus(item.id, status)} className={`rounded-lg border px-3 py-2 text-xs font-bold transition ${item.status === status ? 'border-primary1 bg-primary1 text-white' : 'border-[#ddd3cd] bg-white text-[#5f5752] hover:border-primary1/60'} disabled:cursor-default`}>
+                          <button key={status} type="button" disabled={updatingId === item.id || item.status === status} onClick={() => void updateStatus(item.id, status)} className={`rounded-lg border px-3 py-2 text-xs font-bold transition ${item.status === status ? 'border-primary1 bg-primary1 text-text1' : 'border-border bg-white text-text2 hover:border-primary1/60'} disabled:cursor-default`}>
                             {STATUS_LABEL[status]}
                           </button>
                         ))}

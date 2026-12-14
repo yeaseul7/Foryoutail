@@ -11,7 +11,7 @@ import type { ShelterAnimalItem } from '@/packages/type/postType';
 import type { ShelterInfoItem } from '@/packages/type/shelterTyps';
 import { getBaseUrl, normalizeImageUrl } from '@/packages/utils/metadata';
 import { useLanguage } from '@/lib/i18n/language';
-import { animalBreedLabel } from '@/lib/i18n/animal-labels';
+import { animalBreedLabel, animalStatusLabel } from '@/lib/i18n/animal-labels';
 import { trackEvent } from '@/lib/analytics';
 
 function animalImages(animal: ShelterAnimalItem): string[] {
@@ -21,15 +21,6 @@ function animalImages(animal: ShelterAnimalItem): string[] {
     if (typeof image === 'string' && image.trim()) images.push(image);
   }
   return images;
-}
-
-function normalizedStatus(value: string | undefined, isEnglish: boolean): string {
-  if (value === 'protect') return isEnglish ? 'In protection' : '보호중';
-  if (value === 'notice') return isEnglish ? 'Notice open' : '공고중';
-  if (value === 'adopted') return isEnglish ? 'Adopted' : '입양 완료';
-  if (value === 'returned') return isEnglish ? 'Returned' : '반환 완료';
-  if (value === 'ended') return isEnglish ? 'Closed' : '종료';
-  return value?.trim() || (isEnglish ? 'Unknown' : '미상');
 }
 
 function normalizedGender(value: string | undefined, isEnglish: boolean): string {
@@ -106,7 +97,7 @@ export default function ShelterDetailPageContent({
               <div className="flex flex-col gap-6">
                 <AnimalInfoCard
                   animalData={animalData}
-                  statusText={normalizedStatus(animalData.processState, isEnglish)}
+                  statusText={animalStatusLabel(animalData.processState, isEnglish)}
                   genderText={normalizedGender(animalData.sexCd, isEnglish)}
                   breedText={animalBreedLabel(animalData.kindNm || animalData.kindFullNm, isEnglish) || t('품종 미상', 'Unknown breed')}
                   desertionNo={desertionNo}

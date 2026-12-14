@@ -56,7 +56,6 @@ GitHub 저장소 `Settings -> Secrets and variables -> Actions`에 아래 시크
 
 ### 앱 빌드/런타임 환경변수
 
-- `NEXT_PUBLIC_BASE_URL`
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`

@@ -99,7 +99,7 @@ export default function LikedAnimalList({ userId, compact = false }: { userId?: 
   const { user } = useAuth();
   const targetUserId = userId || user?.uid;
   if (!targetUserId) {
-    return <div className="py-12 text-center text-gray-500">{t('사용자 정보를 불러올 수 없습니다.', 'Unable to load user information.')}</div>;
+    return <div className="py-12 text-center text-text2">{t('사용자 정보를 불러올 수 없습니다.', 'Unable to load user information.')}</div>;
   }
   return <SavedAnimals key={targetUserId} userId={targetUserId} compact={compact} />;
 }
@@ -147,9 +147,9 @@ function SavedAnimals({ userId, compact }: { userId: string; compact: boolean })
 
   if (animals === 'error') {
     return (
-      <div className="py-12 text-center text-gray-500">
+      <div className="py-12 text-center text-text2">
         <p role="alert">{t('찜한 동물을 불러오지 못했습니다.', 'Could not load saved animals.')}</p>
-        <button type="button" className="mt-3 font-semibold text-primary1" onClick={() => {
+        <button type="button" className="mt-3 font-semibold text-primary-ink" onClick={() => {
           setAnimals(null);
           setAttempt((value) => value + 1);
         }}>{t('다시 불러오기', 'Try again')}</button>
@@ -159,7 +159,7 @@ function SavedAnimals({ userId, compact }: { userId: string; compact: boolean })
 
   if (animals.length === 0) {
     return (
-      <div className="py-12 text-center text-gray-500">
+      <div className="py-12 text-center text-text2">
         {t('좋아요한 구조 동물이 없습니다.', 'You have not saved any animals yet.')}
       </div>
     );
@@ -175,10 +175,10 @@ function SavedAnimals({ userId, compact }: { userId: string; compact: boolean })
             href={`/${animal.desertionNo}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="group relative block aspect-square overflow-hidden bg-[#f5f2ef]"
+            className="group relative block aspect-square overflow-hidden bg-surface-muted"
             aria-label={t(`${shelterName} 동물 공고 보기`, `View animal listing from ${shelterName}`)}
           >
-            <CardImage src={image} alt="" sizes="(max-width: 640px) 50vw, 320px" className="object-cover transition duration-200 group-hover:scale-105" unoptimized={shouldBypassNextImageOptimization(image)} />
+            <CardImage src={image} alt="" sizes="(max-width: 640px) 50vw, 320px" className="object-cover transition duration-200 group-hover:scale-[1.02]" unoptimized={shouldBypassNextImageOptimization(image)} />
             <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/75 to-transparent px-3 pb-3 pt-10">
               <p className="truncate text-sm font-bold text-white">{shelterName}</p>
             </div>
@@ -191,7 +191,7 @@ function SavedAnimals({ userId, compact }: { userId: string; compact: boolean })
   return (
     <div className="w-full">
       <ul
-        className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5"
+        className="animal-grid"
         aria-label={t('좋아요한 구조 동물 목록', 'Saved shelter animals')}
       >
         {animals.map((animal) => (

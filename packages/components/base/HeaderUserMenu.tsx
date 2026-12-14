@@ -33,7 +33,7 @@ export default function HeaderUserMenu({
   return (
     <div className="absolute right-0 top-full mt-4 z-51">
       <div
-        className="relative w-48 bg-element1 shadow-[0px_0px_8px_rgba(0,0,0,0.1)]"
+        className="relative w-48 bg-element1 shadow-dropdown"
         ref={userMenuRef}
       >
         <div className="flex flex-col gap-2 p-2">

@@ -110,3 +110,15 @@ export function animalTargetLabel(value: string | undefined, isEnglish: boolean)
     .map((part) => ANIMAL_TYPE_LABELS[part.trim()] || part.trim())
     .join(', ');
 }
+
+export function animalStatusLabel(value: string | undefined, isEnglish: boolean): string {
+  const state = value?.trim();
+  switch (state) {
+    case 'protect': case '보호중': return isEnglish ? 'In protection' : '보호중';
+    case 'notice': case '공고중': return isEnglish ? 'Notice open' : '공고중';
+    case 'adopted': case '종료(입양)': return isEnglish ? 'Adopted' : '입양 완료';
+    case 'returned': case '종료(반환)': return isEnglish ? 'Returned' : '반환 완료';
+    case 'ended': case '종료': return isEnglish ? 'Closed' : '종료';
+    default: return state || (isEnglish ? 'Status unknown' : '상태 미확인');
+  }
+}

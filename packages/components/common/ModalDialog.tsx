@@ -27,7 +27,7 @@ export default function ModalDialog({ label, className, children, onDismiss, dis
     <dialog
       ref={ref}
       aria-label={label}
-      className={`fixed inset-0 m-0 h-dvh w-full max-h-none max-w-none items-end justify-center border-0 bg-transparent p-0 text-inherit open:flex sm:items-center ${className}`}
+      className={`modal-dialog fixed inset-0 m-0 h-dvh w-full max-h-none max-w-none items-end justify-center border-0 bg-transparent p-0 text-inherit open:flex sm:items-center ${className}`}
       onCancel={(event) => { event.preventDefault(); onDismiss?.(); }}
     >
       {children}

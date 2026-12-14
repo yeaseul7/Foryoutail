@@ -1,9 +1,8 @@
 'use client';
 import Image from 'next/image';
-import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useState } from 'react';
+import ModalDialog from '../common/ModalDialog';
 import { useAuth } from '@/lib/supabase/auth';
-import { useClickOutsideModal } from '@/packages/utils/clickEvent';
 import { useLanguage } from '@/lib/i18n/language';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -19,7 +18,6 @@ interface LoginModalProps {
 export default function LoginModal({ onClose }: LoginModalProps) {
   const { login, register, loginWithGoogle, loginWithGithub, loginWithKakao, user } = useAuth();
   const { t } = useLanguage();
-  const modalRef = useRef<HTMLDivElement>(null);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -29,20 +27,10 @@ export default function LoginModal({ onClose }: LoginModalProps) {
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, []);
-
-  useEffect(() => {
     if (user) {
       onClose?.();
     }
   }, [user, onClose]);
-
-  useClickOutsideModal(modalRef, () => onClose?.(), !!onClose);
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,15 +123,9 @@ export default function LoginModal({ onClose }: LoginModalProps) {
 
   const isLoading = isGoogleLoading || isGithubLoading || isKakaoLoading || isEmailLoading;
 
-  if (typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div className="fixed inset-0 z-[9999] grid min-h-[100dvh] place-items-center overflow-y-auto p-4 sm:p-6">
-      <div className="fixed inset-0 bg-[#332d2a]/40 backdrop-blur-[2px]" />
-      <div
-        ref={modalRef}
-        className="relative z-10 w-full max-w-md self-center rounded-[20px] border border-[#eadfd7] bg-white p-6 shadow-[0_24px_70px_rgba(51,45,42,0.24)]"
-      >
+  return (
+    <ModalDialog label={authMode === 'login' ? t('로그인', 'Sign in') : t('회원가입', 'Sign up')} className="backdrop:bg-black/40 sm:p-4" onDismiss={onClose} dismissOnBackdrop>
+      <div className="modal-panel relative max-w-md">
         <h3 className="mb-4 text-xl font-bold">
           {authMode === 'login' ? t('로그인', 'Sign in') : t('회원가입', 'Sign up')}
         </h3>
@@ -160,7 +142,7 @@ export default function LoginModal({ onClose }: LoginModalProps) {
               onChange={(e) => setEmail(e.target.value)}
               placeholder="example@email.com"
               autoComplete="email"
-              className="w-full px-3 py-2 border border-border3 rounded-md bg-element1 text-text1 placeholder:text-text3 focus:outline-none focus:ring-2 focus:ring-primary1/30 focus:border-primary1"
+              className="ui-input"
               disabled={isLoading}
             />
           </div>
@@ -170,7 +152,7 @@ export default function LoginModal({ onClose }: LoginModalProps) {
               : t('회원가입 링크를 이메일로 보내드립니다. 링크를 누르면 바로 가입이 완료됩니다.', 'We will email you a secure sign-up link.')}
           </p>
           {message && (
-            <p className="text-sm text-red-600" role="alert">
+            <p className="text-sm text-alert-ink" role="alert">
               {message}
             </p>
           )}
@@ -248,7 +230,7 @@ export default function LoginModal({ onClose }: LoginModalProps) {
             <span>{t('아직 회원이 아니신가요?', 'New to matchichi?')}</span>
             <button
               type="button"
-              className="font-medium text-primary1 hover:text-primary2"
+              className="font-medium text-primary-ink hover:underline"
               onClick={() => {
                 setAuthMode('register');
                 setMessage('');
@@ -262,7 +244,7 @@ export default function LoginModal({ onClose }: LoginModalProps) {
             <span>{t('이미 회원이신가요?', 'Already have an account?')}</span>
             <button
               type="button"
-              className="font-medium text-primary1 hover:text-primary2"
+              className="font-medium text-primary-ink hover:underline"
               onClick={() => {
                 setAuthMode('login');
                 setMessage('');
@@ -284,7 +266,6 @@ export default function LoginModal({ onClose }: LoginModalProps) {
           </button>
         )}
       </div>
-    </div>,
-    document.body,
+    </ModalDialog>
   );
 }

@@ -100,7 +100,7 @@ export default function RegisterPage() {
         <form onSubmit={handleFormSubmit} className="space-y-6">
           <div>
             <label htmlFor="profile-name" className="block mb-2 text-sm font-medium text-text1">
-              {t('프로필 이름', 'Profile name')} <span className="text-red-500">*</span>
+              {t('프로필 이름', 'Profile name')} <span className="text-alert-ink">*</span>
             </label>
             <input
               id="profile-name"
@@ -125,7 +125,7 @@ export default function RegisterPage() {
                 disabled
                 className="w-full px-0 py-2 pr-8 text-base text-text1 bg-transparent border-0 border-b border-border3 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
               />
-              <HiLockClosed className="absolute top-3 right-0 text-gray-400" />
+              <HiLockClosed className="absolute top-3 right-0 text-text-disabled" />
             </div>
           </div>
 
@@ -135,14 +135,14 @@ export default function RegisterPage() {
               id="agree"
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
-              className="w-4 h-4 border-gray-300 rounded text-primary1 focus:ring-primary1"
+              className="w-4 h-4 border-border-strong rounded text-primary-ink focus:ring-primary1"
             />
             <label htmlFor="agree" className="text-sm text-text1">
-              <Link href="/terms" className="text-primary1 hover:underline">
+              <Link href="/terms" className="text-primary-ink hover:underline">
                 {t('이용약관', 'Terms of Service')}
               </Link>
               {t(' 및 ', ' and ')}
-              <Link href="/privacy" className="text-primary1 hover:underline">
+              <Link href="/privacy" className="text-primary-ink hover:underline">
                 {t('개인정보처리방침', 'Privacy Policy')}
               </Link>
               {t('에 동의합니다.', '.')}
@@ -150,7 +150,7 @@ export default function RegisterPage() {
           </div>
 
           {error && (
-            <div className="p-4 text-sm text-destructive1 bg-red-50 rounded-md whitespace-pre-line">
+            <div className="p-4 text-sm text-destructive1 bg-alert/10 rounded-md whitespace-pre-line">
               {error}
             </div>
           )}
@@ -160,14 +160,14 @@ export default function RegisterPage() {
               type="button"
               onClick={handleCancel}
               disabled={isSubmitting}
-              className="flex-1 px-6 py-3 text-base font-medium rounded-lg bg-gray-200 text-text1 hover:bg-gray-300 disabled:opacity-50 transition-colors"
+              className="flex-1 px-6 py-3 text-base font-medium rounded-lg bg-border text-text1 hover:bg-border-strong disabled:opacity-50 transition-colors"
             >
               {t('취소', 'Cancel')}
             </button>
             <button
               type="submit"
               disabled={!profileName.trim() || !agreed || isSubmitting}
-              className="flex-1 px-6 py-3 text-base font-medium text-white rounded-lg bg-primary1 hover:bg-primary2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="flex-1 px-6 py-3 text-base font-medium text-text1 rounded-lg bg-primary1 hover:bg-primary2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {isSubmitting ? t('가입 중...', 'Finishing...') : t('가입 완료', 'Finish')}
             </button>

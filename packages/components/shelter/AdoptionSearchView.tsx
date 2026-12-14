@@ -25,11 +25,27 @@ export default function AdoptionSearchView(props: ShelterPostsClientProps) {
 
   return (
     <div className="w-full">
-      <div className="mx-auto flex w-full max-w-2xl gap-5 px-1 pt-4 sm:pt-5" role="tablist" aria-label={t('조회 대상', 'Search type')}>
-        <button type="button" role="tab" aria-selected={mode === 'listings'} onClick={() => changeMode('listings')} className={`border-b-2 px-1 pb-2 text-sm font-bold transition ${mode === 'listings' ? 'border-primary1 text-primary1' : 'border-transparent text-[#817873] hover:text-[#332d2a]'}`}>{t('공고 조회', 'Listings')}</button>
-        <button type="button" role="tab" aria-selected={mode === 'shelters'} onClick={() => changeMode('shelters')} className={`border-b-2 px-1 pb-2 text-sm font-bold transition ${mode === 'shelters' ? 'border-primary1 text-primary1' : 'border-transparent text-[#817873] hover:text-[#332d2a]'}`}>{t('보호소 조회', 'Shelters')}</button>
+      <div className="site-container">
+        <div className="flex gap-6 border-b border-border pt-1 md:pt-2" role="tablist" aria-label={t('조회 대상', 'Search type')}>
+          {(['listings', 'shelters'] as const).map((tab) => (
+            <button key={tab} type="button" role="tab" id={`tab-${tab}`}
+              aria-selected={mode === tab} aria-controls="adoption-panel" tabIndex={mode === tab ? 0 : -1}
+              className="ui-tab" onClick={() => changeMode(tab)}
+              onKeyDown={(event) => {
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                event.preventDefault();
+                const next = event.key === 'Home' ? 'listings' : event.key === 'End' ? 'shelters' : tab === 'listings' ? 'shelters' : 'listings';
+                changeMode(next);
+                document.getElementById(`tab-${next}`)?.focus();
+              }}>
+              {tab === 'listings' ? t('공고 조회', 'Listings') : t('보호소 조회', 'Shelters')}
+            </button>
+          ))}
+        </div>
+        <div role="tabpanel" id="adoption-panel" aria-labelledby={`tab-${mode}`}>
+          {mode === 'listings' ? <ShelterPostsClient {...props} /> : <ShelterDirectory />}
+        </div>
       </div>
-      {mode === 'listings' ? <ShelterPostsClient {...props} /> : <ShelterDirectory />}
     </div>
   );
 }

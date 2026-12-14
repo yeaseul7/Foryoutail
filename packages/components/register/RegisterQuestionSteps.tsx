@@ -58,12 +58,12 @@ function RegisterStepIndicator({ currentStep }: StepIndicatorProps) {
           <li key={label} className="flex flex-col gap-2">
             <div
               className={`h-1.5 rounded-full ${
-                isActive || isDone ? 'bg-primary1' : 'bg-gray-200'
+                isActive || isDone ? 'bg-primary1' : 'bg-border'
               }`}
             />
             <span
               className={`text-xs font-medium ${
-                isActive ? 'text-primary1' : 'text-text3'
+                isActive ? 'text-primary-ink' : 'text-text3'
               }`}
             >
               {stepNumber}. {label}
@@ -203,8 +203,8 @@ function YesNoField({
             onClick={() => onChange(option)}
             className={`px-4 py-3 text-sm font-medium rounded-lg border transition-colors ${
               value === option
-                ? 'border-primary1 bg-primary1 text-white'
-                : 'border-border3 bg-white text-text1 hover:bg-gray-50'
+                ? 'border-primary1 bg-primary1 text-text1'
+                : 'border-border3 bg-white text-text1 hover:bg-surface-muted'
             }`}
           >
             {option === 'Y' ? t('예', 'Yes') : t('아니오', 'No')}
@@ -246,7 +246,7 @@ function MultiSelectCheckboxField({
             key={option}
             className={`flex items-center gap-2 px-3 py-3 text-sm rounded-lg border transition-colors ${
               value.includes(option)
-                ? 'border-primary1 bg-primary1 text-white'
+                ? 'border-primary1 bg-primary1 text-text1'
                 : 'border-border3 bg-white text-text1'
             }`}
           >
@@ -357,7 +357,7 @@ export function AdoptionQuestionStep({
               responsibilityConfirmed: event.target.checked,
             })
           }
-          className="mt-1 w-4 h-4 border-gray-300 rounded text-primary1 focus:ring-primary1"
+          className="mt-1 w-4 h-4 border-border-strong rounded text-primary-ink focus:ring-primary1"
         />
         <span>{t('입양 후 파양하지 않고 끝까지 책임질 것을 확인합니다.', 'I confirm that I will care for the animal responsibly for life.')}</span>
       </label>
@@ -366,21 +366,21 @@ export function AdoptionQuestionStep({
         <button
           type="button"
           onClick={onBack}
-          className="flex-1 px-6 py-3 text-base font-medium rounded-lg bg-gray-200 text-text1 hover:bg-gray-300 transition-colors"
+          className="flex-1 px-6 py-3 text-base font-medium rounded-lg bg-border text-text1 hover:bg-border-strong transition-colors"
         >
           {t('이전', 'Back')}
         </button>
         <button
           type="button"
           onClick={onSkip}
-          className="flex-1 px-6 py-3 text-base font-medium rounded-lg border border-border3 text-text1 hover:bg-gray-50 transition-colors"
+          className="flex-1 px-6 py-3 text-base font-medium rounded-lg border border-border3 text-text1 hover:bg-surface-muted transition-colors"
         >
           {t('건너뛰기', 'Skip')}
         </button>
         <button
           type="button"
           onClick={onNext}
-          className="flex-1 px-6 py-3 text-base font-medium text-white rounded-lg bg-primary1 hover:bg-primary2 transition-colors"
+          className="flex-1 px-6 py-3 text-base font-medium text-text1 rounded-lg bg-primary1 hover:bg-primary2 transition-colors"
         >
           {t('다음', 'Next')}
         </button>
@@ -492,7 +492,7 @@ export function VolunteerQuestionStep({
           type="button"
           onClick={onBack}
           disabled={isSubmitting}
-          className="flex-1 px-6 py-3 text-base font-medium rounded-lg bg-gray-200 text-text1 hover:bg-gray-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="flex-1 px-6 py-3 text-base font-medium rounded-lg bg-border text-text1 hover:bg-border-strong disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           {t('이전', 'Back')}
         </button>
@@ -500,7 +500,7 @@ export function VolunteerQuestionStep({
           type="button"
           onClick={onSkip}
           disabled={isSubmitting}
-          className="flex-1 px-6 py-3 text-base font-medium rounded-lg border border-border3 text-text1 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="flex-1 px-6 py-3 text-base font-medium rounded-lg border border-border3 text-text1 hover:bg-surface-muted disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           {t('건너뛰기', 'Skip')}
         </button>
@@ -508,7 +508,7 @@ export function VolunteerQuestionStep({
           type="button"
           onClick={onSubmit}
           disabled={isSubmitting}
-          className="flex-1 px-6 py-3 text-base font-medium text-white rounded-lg bg-primary1 hover:bg-primary2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="flex-1 px-6 py-3 text-base font-medium text-text1 rounded-lg bg-primary1 hover:bg-primary2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           {isSubmitting ? t('가입 중...', 'Finishing...') : t('가입', 'Finish')}
         </button>

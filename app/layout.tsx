@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import Script from 'next/script';
 import './globals.css';
-import '@/styles/keyframe.css';
 import Providers from './providers';
 import { getBaseUrl } from '@/packages/utils/metadata';
 
@@ -61,9 +60,9 @@ export const metadata: Metadata = {
     '유기동물 정보',
   ],
   icons: {
-    icon: '/static/images/findme-app-icon.png',
-    shortcut: '/static/images/findme-app-icon.png',
-    apple: '/static/images/findme-app-icon.png',
+    icon: '/static/images/findme-app-icon.png?v=3',
+    shortcut: '/static/images/findme-app-icon.png?v=3',
+    apple: '/static/images/findme-app-icon.png?v=3',
   },
   verification: {
     google: 'WBwV06sSdVI6wLAiXlN3T32MSQlsqxdSv49eMBt7JWs',
@@ -77,7 +76,7 @@ export const metadata: Metadata = {
     type: 'website',
     images: [
       {
-        url: `${siteUrl}/static/images/matchichi-social.png`,
+        url: `${siteUrl}/static/images/matchichi-social.png?v=3`,
         width: 1731,
         height: 909,
         alt: 'matchichi - 유기동물 입양 공고와 AI 검색',
@@ -88,7 +87,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: siteTitle,
     description: siteDescription,
-    images: [`${siteUrl}/static/images/matchichi-social.png`],
+    images: [`${siteUrl}/static/images/matchichi-social.png?v=3`],
   },
   robots: {
     index: true,
@@ -104,7 +103,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport = {
-  themeColor: '#F45F4A',
+  themeColor: '#F8D66D',
 };
 
 export default function RootLayout({
@@ -126,7 +125,7 @@ export default function RootLayout({
                   '@id': `${siteUrl}/#organization`,
                   name: 'matchichi',
                   url: siteUrl,
-                  logo: `${siteUrl}/static/images/matchichi-logo.png`,
+                  logo: `${siteUrl}/static/images/matchichi-logo.png?v=3`,
                   sameAs: ['https://www.instagram.com/earlys_day/'],
                 },
                 {

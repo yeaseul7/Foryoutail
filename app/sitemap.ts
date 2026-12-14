@@ -1,76 +1,44 @@
-import { MetadataRoute } from 'next';
-import { getCachedAllShelterAnimals } from '@/lib/server/cached-shelter';
-import { isShelterAnimalListable } from '@/lib/client/shelter';
+import type { MetadataRoute } from 'next';
+import { createSupabaseAdminClient } from '@/lib/server/supabase-admin';
 import { getCachedShelterRefs } from '@/lib/server/cached-shelter-info';
 import { createShelterSlug } from '@/lib/shelter/shelterSlug';
-
-const baseUrl =
-  process.env.NEXT_PUBLIC_BASE_URL ||
-  (process.env.VERCEL_ENV === 'production'
-    ? 'https://matchichi.com'
-    : process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : 'https://matchichi.com');
+import { getBaseUrl } from '@/packages/utils/metadata';
+import { noticeDate } from '@/lib/shelter/notice';
 
 export const revalidate = 600;
+const baseUrl = getBaseUrl();
 
-function sitemapDate(value: string | undefined): Date | undefined {
-  const digits = value?.replace(/\D/g, '').slice(0, 8);
-  if (!digits || digits.length !== 8) return undefined;
-  const date = new Date(`${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}T00:00:00+09:00`);
-  return Number.isNaN(date.getTime()) ? undefined : date;
+async function animalPages(): Promise<MetadataRoute.Sitemap> {
+  const db = await createSupabaseAdminClient();
+  const pages: MetadataRoute.Sitemap = [];
+  let after = '';
+  while (true) {
+    const { data, error } = await db.from('animals')
+      .select('desertion_no, upd_tm, notice_start_date')
+      .in('process_state', ['notice', 'protect'])
+      .gt('desertion_no', after)
+      .order('desertion_no')
+      .limit(1000);
+    if (error) throw new Error(error.message);
+    if (!data.length) return pages;
+    for (const row of data) {
+      if (row.desertion_no === after) continue;
+      after = row.desertion_no;
+      pages.push({
+        url: `${baseUrl}/${encodeURIComponent(after)}`,
+        lastModified: noticeDate(row.upd_tm) ?? row.notice_start_date ?? undefined,
+      });
+    }
+  }
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const staticPages: MetadataRoute.Sitemap = [
-    {
-      url: baseUrl,
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 1,
-    },
-    {
-      url: `${baseUrl}/privacy`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.3,
-    },
-    {
-      url: `${baseUrl}/community`,
-      lastModified: new Date(),
-      changeFrequency: 'daily',
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/terms`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.3,
-    },
-    {
-      url: `${baseUrl}/feedback`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.3,
-    },
+  const [animals, shelters] = await Promise.all([animalPages(), getCachedShelterRefs()]);
+  return [
+    ...['', '/privacy', '/terms', '/feedback'].map((path) => ({ url: baseUrl + path })),
+    ...animals,
+    ...shelters.map(({ careNm, careRegNo }) => ({
+      url: `${baseUrl}/shelters/${encodeURIComponent(createShelterSlug(careNm, careRegNo))}`,
+    })),
   ];
-
-  const animals = await getCachedAllShelterAnimals().catch(() => []);
-  const detailPages: MetadataRoute.Sitemap = animals
-    .filter((animal) => animal.desertionNo && isShelterAnimalListable(animal.processState))
-    .map((animal) => ({
-      url: `${baseUrl}/${encodeURIComponent(animal.desertionNo!)}`,
-      lastModified: sitemapDate(animal.updTm || animal.noticeSdt || animal.happenDt),
-      changeFrequency: 'daily' as const,
-      priority: 0.7,
-    }));
-
-  const shelters = await getCachedShelterRefs().catch(() => []);
-  const shelterPages: MetadataRoute.Sitemap = shelters.map((shelter) => ({
-    url: `${baseUrl}/shelters/${encodeURIComponent(createShelterSlug(shelter.careNm, shelter.careRegNo))}`,
-    changeFrequency: 'weekly' as const,
-    priority: 0.6,
-  }));
-
-  return [...staticPages, ...detailPages, ...shelterPages];
 }

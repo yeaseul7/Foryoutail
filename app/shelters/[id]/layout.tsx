@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     title: `${name} 보호소 정보`,
     description,
     url,
-    defaultImagePath: '/static/images/matchichi-social.png',
+    defaultImagePath: '/static/images/matchichi-social.png?v=3',
     imageWidth: 1731,
     imageHeight: 909,
     imageAlt: `${name} 보호소 정보`,

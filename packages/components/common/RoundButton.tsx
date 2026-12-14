@@ -1,50 +1,28 @@
 'use client';
 
 import Link from 'next/link';
+import type { ButtonHTMLAttributes } from 'react';
 
-interface RoundButtonProps {
+interface RoundButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> {
   to?: string;
+  onClick?: () => void;
+  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'icon';
+  size?: 'sm' | 'md' | 'lg';
+  loading?: boolean;
   bgcolor?: string;
   hoverColor?: string;
   borderColor?: string;
   textColor?: string;
-  onClick?: () => void;
-  children: React.ReactNode;
-  className?: string;
 }
 
 export default function RoundButton({
-  to,
-  bgcolor,
-  hoverColor,
-  borderColor,
-  textColor,
-  onClick,
-  children,
-  className = '',
-  ...rest
+  to, variant = 'outline', size = 'md', loading, disabled, children,
+  bgcolor, hoverColor, borderColor, textColor, className, onClick, type = 'button', ...props
 }: RoundButtonProps) {
-  const baseClasses =
-    'flex items-center justify-center whitespace-nowrap rounded-full border px-2 py-1 text-xs font-semibold transition-colors duration-200 sm:px-3 sm:text-sm md:px-4 md:text-base';
-  const defaultBgColor = bgcolor || 'bg-white';
-  const defaultBorderColor = borderColor || 'border-primary1/45';
-  const defaultTextColor = textColor || 'text-primary1';
-
-  const defaultHoverColor = hoverColor || 'hover:border-primary1 hover:bg-primary-soft hover:text-primary2';
-
-  const buttonClasses = `${baseClasses} ${defaultBgColor} ${defaultBorderColor} ${defaultTextColor} ${defaultHoverColor} ${className}`;
-
-  if (to) {
-    return (
-      <Link href={to} className={buttonClasses} onClick={onClick} {...rest}>
-        {children}
-      </Link>
-    );
+  const classes = ['ui-button', `ui-button-${variant}`, bgcolor, hoverColor, borderColor, textColor, className].filter(Boolean).join(' ');
+  const content = <>{loading && <span aria-hidden className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent" />}{children}</>;
+  if (to && !disabled && !loading) {
+    return <Link href={to} data-size={size} className={classes} aria-label={props['aria-label']} onClick={onClick}>{content}</Link>;
   }
-
-  return (
-    <button className={buttonClasses} onClick={onClick} {...rest}>
-      {children}
-    </button>
-  );
+  return <button {...props} type={type} disabled={disabled || loading} aria-busy={loading || undefined} onClick={onClick} data-size={size} className={classes}>{content}</button>;
 }

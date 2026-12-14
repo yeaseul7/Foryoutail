@@ -83,10 +83,9 @@ http://localhost:8080/api/images/upload
 
 ## 환경 변수
 
-루트의 `.env.local`에 값을 설정합니다.
+루트의 `.env.local`에 값을 설정합니다. 검색용 대표 주소와 사이트맵은 모든 환경에서 `https://matchichi.com`을 사용합니다.
 
 ```dotenv
-NEXT_PUBLIC_BASE_URL=http://localhost:3001
 
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
@@ -101,7 +100,6 @@ ANALYZE=false
 
 | 변수 | 용도 | 비고 |
 | --- | --- | --- |
-| `NEXT_PUBLIC_BASE_URL` | canonical URL과 sitemap 기준 URL | 로컬은 `http://localhost:3001` |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase 프로젝트 URL | 필수 |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | 브라우저용 Supabase publishable key | 필수, secret key 사용 금지 |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | publishable key가 없을 때 사용하는 기존 anon key | 선택 |
@@ -145,6 +143,36 @@ Supabase Auth를 사용하려면 프로젝트 대시보드에서 이메일 OTP�
 | `npm run deploy` | OpenNext 빌드 후 Cloudflare Workers 배포 |
 | `npm run upload` | 배포하지 않고 Worker 버전 업로드 |
 | `npm run cf-typegen` | Cloudflare 환경 타입 생성 |
+
+## 디자인 시스템
+
+색상·반경·그림자·타이포그래피의 원본은 [app/globals.css](app/globals.css)의 Tailwind v4 테마입니다. 컴포넌트는 역할 이름을 사용하고 새 팔레트 값은 이 파일에 추가합니다.
+
+| 역할 | 토큰과 값 |
+| --- | --- |
+| 브랜드 | `primary1` #F8D66D · `primary2` #EEC454 · `primary-soft` #FFF5D6 |
+| 배너·표면 | `banner` #FFF8E5 · `background`·`surface` #FFFFFF · `surface-muted` #FAF9F5 |
+| 글자 | `text1` #3D3830 · `text2` #79746B |
+| 경계·상태 | `border` #EAE6DC · `success` #64856B · `alert` #C94D4D |
+| 작은 글자 | `primary-ink`는 웜 브라운, `success-ink`와 `alert-ink`는 상태색을 어둡게 한 글자색 |
+| 반경 | sm 6px · md 10px · lg 16px · xl 24px · full 9999px |
+
+`PageTemplate`은 기본적으로 `site-container`를 적용합니다. 전체 폭 배너가 필요한 페이지는 `fullWidth`를 지정하고 섹션 내부에 컨테이너를 둡니다. 최대 너비는 패딩을 포함해 1440px입니다.
+
+데스크톱과 모바일 헤더의 주 메뉴는 입양하기입니다. 건의함(`/feedback`)은 공통 푸터의 서비스 영역에서 엽니다.
+
+| 규격 | 모바일 | 태블릿 ≥768px | 데스크톱 ≥1024px |
+| --- | ---: | ---: | ---: |
+| 좌우 패딩 / 헤더 높이 | 16 / 56px | 24 / 64px | 32 / 72px |
+| 공고 열 수 / 간격 | 2 / 12px | 3 / 20px | 4 / 24px |
+| 섹션 간격 | 24px | 32px | 40px |
+
+- Pretendard Variable의 `type-display`, `type-h1`~`type-h3`, `type-card-title`을 사용합니다. 본문은 14~15px, 보조 정보는 13~14px, 캡션은 12px입니다.
+- `RoundButton`은 primary·secondary·outline·ghost·icon과 sm·md·lg(32·40·48px)를 지원합니다. 아이콘만 있는 버튼에는 `aria-label`을 지정합니다. 개나리색 버튼과 골드 옐로우 호버에서 글자와 아이콘은 모두 웜 브라운을 사용합니다. 명암비는 각각 8.21:1, 7.01:1입니다.
+- `ui-tab`, `ui-pill`, `ui-segmented`, `filter-chip`은 페이지 전환, 카테고리, 검색 모드, 적용 조건에 사용합니다. `ui-input`과 `search-field`는 입력 필드·검색 폼의 공통 스타일입니다.
+- 홈 배너는 한국 시간 기준 현재 연도를 표시하고 최신 입양 공고를 3개씩 조회해 미리보기 카드 3장을 함께 보여줍니다. 7초마다 오른쪽 카드가 중앙으로 이동해 커지며, 모바일에서는 좌우로 밀어 한 장씩 넘길 수 있습니다.
+- `AbandonedCard`와 스켈레톤은 `animal-grid`에서 같은 4:3 영역을 사용합니다. 사진 오류에는 축종별 대체 이미지, 상태 누락에는 ‘상태 미확인’을 표시합니다.
+- `ModalDialog`는 네이티브 dialog를 열어 포커스를 가두고 닫힐 때 복원합니다. 패널은 모바일 하단, 큰 화면 중앙에 배치합니다. 그림자는 드롭다운·모달에 사용하며 모션 줄이기 설정을 따릅니다.
 
 ## 검증
 

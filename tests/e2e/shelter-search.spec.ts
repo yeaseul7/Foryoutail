@@ -20,7 +20,7 @@ test('복원된 공고 목록에서 다음 페이지로 이동하면 새로고�
   });
 
   await page.goto('/');
-  const current = page.locator('nav [aria-current="page"]');
+  const current = page.getByRole('navigation', { name: '공고 페이지' }).locator('[aria-current="page"]');
   await expect(current).toHaveText('2');
   await expect(page.locator('a[href="/cached"]')).toBeVisible();
   await page.getByRole('button', { name: '다음 페이지' }).click();

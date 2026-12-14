@@ -1,7 +1,7 @@
 'use client';
 
 import RoundButton from '../common/RoundButton';
-import { useCallback, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import LoginModal from '../auth/LoginModal';
 import HeaderUserIcon from './HeaderUserIcon';
 import { useAuth } from '@/lib/supabase/auth';
@@ -34,14 +34,32 @@ export default function Header({ visibleHeaderButtons = true }: HeaderProps) {
     setIsLoginModalOpen((prev) => !prev);
   }, []);
 
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsMobileMenuOpen(false);
+        menuTrigger.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [isMobileMenuOpen]);
+
+  const menus = [
+    { href: '/', label: isEnglish ? 'Adopt' : '입양하기', active: pathname === '/' || /^\/\d+$/.test(pathname) },
+  ];
+
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-[#eadfd7] bg-white/95 shadow-[0_3px_12px_rgba(51,45,42,0.08)] backdrop-blur">
-      <div className="flex justify-between items-center px-4 mx-auto w-full max-w-7xl h-16 sm:px-6">
-        <div className="flex items-center gap-4 md:gap-10">
+    <header className="sticky top-0 z-50 w-full border-b border-border bg-surface">
+      <div className="site-container flex h-[var(--header-height)] items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1 md:gap-8">
           <button
             type="button"
+            ref={menuTrigger}
             onClick={() => setIsMobileMenuOpen((open) => !open)}
-            className="flex h-10 w-10 items-center justify-center rounded-full text-2xl text-[#332d2a] transition hover:bg-primary-soft md:hidden"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-2xl text-text1 transition hover:bg-primary-soft md:hidden"
             aria-label={isEnglish ? 'Open menu' : '메뉴 열기'}
             aria-expanded={isMobileMenuOpen}
           >
@@ -49,80 +67,34 @@ export default function Header({ visibleHeaderButtons = true }: HeaderProps) {
           </button>
           <Link
             href="/"
-            className="hidden min-w-0 items-center transition-opacity hover:opacity-80 md:flex"
+            className="flex min-w-0 items-center"
           >
             <Image
-              src="/static/images/matchichi-logo.png"
+              src="/static/images/matchichi-logo.png?v=3"
               alt="matchichi"
-              width={217}
+              width={260}
               height={72}
               priority
-              className="-my-3 h-16 w-auto object-contain md:-my-4 md:h-[72px]"
+              className="h-9 w-auto object-contain md:h-12"
             />
           </Link>
 
-          {/* 데스크탑 메뉴 */}
-          <div className="hidden md:flex items-center gap-4 lg:gap-6">
-            <NavLink
-              to="/"
-              activeClassName="active"
-              isActive={() => pathname === '/' || /^\/\d+$/.test(pathname)}
-              className={`!border-b-0 !p-0 text-xs font-bold lg:text-sm transition-colors ${pathname === '/' || /^\/\d+$/.test(pathname)
-                ? '!text-primary1'
-                : '!text-[#817873] hover:!text-primary1'
-                }`}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                {isEnglish ? 'Adopt' : '입양하기'}
-              </span>
-            </NavLink>
-            <NavLink
-              to="/community"
-              activeClassName="active"
-              isActive={() => pathname === '/community' || pathname.startsWith('/community/')}
-              className={`!border-b-0 !p-0 text-xs font-bold lg:text-sm transition-colors ${pathname === '/community' || pathname.startsWith('/community/')
-                ? '!text-primary1'
-                : '!text-[#817873] hover:!text-primary1'
-                }`}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                {isEnglish ? 'Community' : '오순도순'}
-              </span>
-            </NavLink>
-            <NavLink
-              to="/feedback"
-              activeClassName="active"
-              isActive={() => pathname === '/feedback'}
-              className={`!border-b-0 !p-0 text-xs font-bold lg:text-sm transition-colors ${pathname === '/feedback'
-                ? '!text-primary1'
-                : '!text-[#817873] hover:!text-primary1'
-                }`}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                {isEnglish ? 'Feedback' : '건의함'}
-              </span>
-            </NavLink>
-          </div>
+          <nav className="hidden items-center gap-5 md:flex" aria-label={isEnglish ? 'Main menu' : '주 메뉴'}>
+            {menus.map((menu) => <NavLink key={menu.href} to={menu.href} isActive={() => menu.active}>{menu.label}</NavLink>)}
+          </nav>
         </div>
         {visibleHeaderButtons && (
           <div className="flex gap-1 items-center sm:gap-2">
             <div
-              className="inline-flex h-9 items-center gap-1 rounded-full border border-[#eadfd7] bg-white/90 p-1 text-xs font-bold shadow-sm ring-1 ring-white/70 backdrop-blur transition-[border-color,box-shadow] motion-reduce:transition-none hover:border-primary1/40 hover:shadow-md"
+              className="ui-segmented"
               role="group"
               aria-label={isEnglish ? 'Select language' : '언어 선택'}
             >
-              <span className="hidden items-center pl-2 pr-0.5 text-primary1 sm:inline-flex" aria-hidden>
-                <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 21a9 9 0 100-18 9 9 0 000 18z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.6 9h16.8M3.6 15h16.8M12 3c2.2 2.4 3.3 5.4 3.3 9S14.2 18.6 12 21c-2.2-2.4-3.3-5.4-3.3-9S9.8 5.4 12 3z" />
-                </svg>
-              </span>
               <button
                 type="button"
                 disabled={!isHydrated}
                 onClick={() => setLanguage('ko')}
                 aria-pressed={language === 'ko'}
-                className={`rounded-full px-3 py-1.5 transition-[background-color,color,box-shadow] motion-reduce:transition-none disabled:cursor-wait ${language === 'ko' ? 'bg-primary1 text-white shadow-sm' : 'text-[#817873] hover:bg-primary-soft hover:text-[#332d2a]'}`}
               >
                 KR
               </button>
@@ -131,7 +103,6 @@ export default function Header({ visibleHeaderButtons = true }: HeaderProps) {
                 disabled={!isHydrated}
                 onClick={() => setLanguage('en')}
                 aria-pressed={language === 'en'}
-                className={`rounded-full px-3 py-1.5 transition-[background-color,color,box-shadow] motion-reduce:transition-none disabled:cursor-wait ${language === 'en' ? 'bg-primary1 text-white shadow-sm' : 'text-[#817873] hover:bg-primary-soft hover:text-[#332d2a]'}`}
               >
                 EN
               </button>
@@ -143,7 +114,7 @@ export default function Header({ visibleHeaderButtons = true }: HeaderProps) {
                     <HeaderUserIcon />
                   </div>
                 ) : (
-                  <RoundButton className="h-9 min-w-[72px] px-3 text-xs sm:text-xs md:text-xs" onClick={openLoginModal}>
+                  <RoundButton variant="primary" size="sm" onClick={openLoginModal}>
                     {isEnglish ? 'Log in' : '로그인'}
                   </RoundButton>
                 )}
@@ -154,17 +125,9 @@ export default function Header({ visibleHeaderButtons = true }: HeaderProps) {
       </div>
       {isMobileMenuOpen && (
         <>
-          <button type="button" className="fixed inset-0 top-16 z-40 cursor-default bg-black/10 md:hidden" onClick={() => setIsMobileMenuOpen(false)} aria-label={isEnglish ? 'Close menu' : '메뉴 닫기'} />
-          <nav className="absolute left-4 top-full z-50 w-44 overflow-hidden rounded-2xl border border-[#eadfd7] bg-white p-1.5 text-sm font-bold shadow-xl md:hidden" aria-label={isEnglish ? 'Main menu' : '주 메뉴'}>
-            <Link href="/" onClick={() => setIsMobileMenuOpen(false)} className={`block rounded-xl px-4 py-3 transition ${pathname === '/' || /^\/\d+$/.test(pathname) ? 'bg-primary1 text-white' : 'text-[#332d2a] hover:bg-primary-soft'}`}>
-              {isEnglish ? 'Adopt' : '입양하기'}
-            </Link>
-            <Link href="/community" onClick={() => setIsMobileMenuOpen(false)} className={`mt-1 block rounded-xl px-4 py-3 transition ${pathname === '/community' || pathname.startsWith('/community/') ? 'bg-primary1 text-white' : 'text-[#332d2a] hover:bg-primary-soft'}`}>
-              {isEnglish ? 'Community' : '오순도순'}
-            </Link>
-            <Link href="/feedback" onClick={() => setIsMobileMenuOpen(false)} className={`mt-1 block rounded-xl px-4 py-3 transition ${pathname === '/feedback' ? 'bg-primary1 text-white' : 'text-[#332d2a] hover:bg-primary-soft'}`}>
-              {isEnglish ? 'Feedback' : '건의함'}
-            </Link>
+          <button type="button" className="fixed inset-0 top-[var(--header-height)] z-40 cursor-default bg-black/10 md:hidden" onClick={() => setIsMobileMenuOpen(false)} aria-label={isEnglish ? 'Close menu' : '메뉴 닫기'} />
+          <nav className="absolute left-4 top-full z-50 w-44 overflow-hidden rounded-2xl border border-border bg-white p-1.5 text-sm font-bold shadow-dropdown md:hidden" aria-label={isEnglish ? 'Main menu' : '주 메뉴'}>
+            {menus.map((menu) => <Link key={menu.href} href={menu.href} aria-current={menu.active ? 'page' : undefined} onClick={() => setIsMobileMenuOpen(false)} className="block rounded-md px-4 py-3 hover:bg-surface-muted aria-[current=page]:bg-primary-soft aria-[current=page]:text-primary-ink">{menu.label}</Link>)}
           </nav>
         </>
       )}

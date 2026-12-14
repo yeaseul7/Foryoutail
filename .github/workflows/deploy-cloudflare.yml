@@ -19,17 +19,6 @@ jobs:
     permissions:
       contents: read
 
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      NEXT_PUBLIC_BASE_URL: ${{ secrets.NEXT_PUBLIC_BASE_URL }}
-      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      NEXT_PUBLIC_ANIMALS_OPENAPI: ${{ secrets.NEXT_PUBLIC_ANIMALS_OPENAPI }}
-      NEXT_PUBLIC_VWORLD_API_KEY: ${{ secrets.NEXT_PUBLIC_VWORLD_API_KEY }}
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,12 +35,29 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
       - name: Prepare Cloudflare runtime secrets
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEXT_PUBLIC_ANIMALS_OPENAPI: ${{ secrets.NEXT_PUBLIC_ANIMALS_OPENAPI }}
+          NEXT_PUBLIC_VWORLD_API_KEY: ${{ secrets.NEXT_PUBLIC_VWORLD_API_KEY }}
         run: |
           node <<'EOF'
           const fs = require('fs');
           const keys = [
-            'NEXT_PUBLIC_BASE_URL',
             'NEXT_PUBLIC_SUPABASE_URL',
             'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
             'NEXT_PUBLIC_SUPABASE_ANON_KEY',
@@ -71,26 +77,24 @@ jobs:
           );
 
           fs.writeFileSync(
-            '.cloudflare-secrets.json',
-            JSON.stringify(payload, null, 2),
+            process.env.RUNNER_TEMP + '/.cloudflare-secrets.json',
+            JSON.stringify(payload), { mode: 0o600 },
           );
           EOF
 
-      - name: Build
-        run: npm run build
-
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
-
       - name: Upload Preview version
         id: preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
         run: |
           set -o pipefail
+          trap 'rm -f "$RUNNER_TEMP/.cloudflare-secrets.json"' EXIT
           preview_alias="ci-${GITHUB_REF_NAME}"
           output=$(npx wrangler versions upload \
             --preview-alias "$preview_alias" \
-            --secrets-file .cloudflare-secrets.json \
+            --secrets-file "$RUNNER_TEMP/.cloudflare-secrets.json" \
             --message "GitHub Actions preview ${GITHUB_SHA}")
           echo "$output"
 
@@ -110,6 +114,9 @@ jobs:
 
       - name: Promote verified version to Production
         if: github.ref == 'refs/heads/main'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler versions deploy "${{ steps.preview.outputs.version_id }}@100%" --yes
 
       - name: Verify Production
@@ -131,4 +138,4 @@ jobs:
 
       - name: Remove temporary secrets file
         if: always()
-        run: rm -f .cloudflare-secrets.json
+        run: rm -f "$RUNNER_TEMP/.cloudflare-secrets.json"

@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { getShortSidoName } from '@/packages/utils/locationUtils';
-import { MdLocationOn, MdPets } from 'react-icons/md';
+import { MdLocationOn } from 'react-icons/md';
 import { sidoLocation } from '@/static/data/sidoLocation';
 
 export type PetTypeFilter = '' | '417000' | '422400'; // '' = 전체, 417000 = 개, 422400 = 고양이
@@ -64,8 +64,8 @@ export default function AiSearchFilters({
     <div className="flex flex-col gap-3">
       {/* 지역 필터 */}
       <div className="flex flex-col gap-1.5">
-        <span className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
-          <MdLocationOn className="w-4 h-4 text-primary1" />
+        <span className="flex items-center gap-1.5 text-sm font-medium text-text1">
+          <MdLocationOn className="w-4 h-4 text-primary-ink" />
           지역
         </span>
         <div className="flex flex-wrap gap-2">
@@ -74,8 +74,8 @@ export default function AiSearchFilters({
             onClick={() => onChange({ ...value, sidoCd: null })}
             className={`px-3 py-1.5 rounded-full border text-sm font-medium transition-colors ${
               value.sidoCd === null
-                ? 'bg-primary1 text-white border-primary1'
-                : 'bg-white text-gray-600 border-gray-300 hover:border-primary1 hover:text-primary1'
+                ? 'bg-primary1 text-text1 border-primary1'
+                : 'bg-white text-text2 border-border-strong hover:border-primary1 hover:text-primary-ink'
             }`}
           >
             전국
@@ -89,8 +89,8 @@ export default function AiSearchFilters({
                 onClick={() => handleSidoChange(sido.SIDO_CD)}
                 className={`px-3 py-1.5 rounded-full border text-sm font-medium transition-colors ${
                   isSelected
-                    ? 'bg-primary1 text-white border-primary1'
-                    : 'bg-white text-gray-600 border-gray-300 hover:border-primary1 hover:text-primary1'
+                    ? 'bg-primary1 text-text1 border-primary1'
+                    : 'bg-white text-text2 border-border-strong hover:border-primary1 hover:text-primary-ink'
                 }`}
               >
                 {getShortSidoName(sido.SIDO_NAME)}
@@ -102,8 +102,7 @@ export default function AiSearchFilters({
 
       {/* 개/고양이 선택 */}
       <div className="flex flex-col gap-1.5">
-        <span className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
-          <MdPets className="w-4 h-4 text-primary1" />
+        <span className="flex items-center gap-1.5 text-sm font-medium text-text1">
           동물
         </span>
         <div className="flex flex-wrap gap-2">
@@ -116,8 +115,8 @@ export default function AiSearchFilters({
                 onClick={() => handlePetTypeChange(opt.value)}
                 className={`px-4 py-2 rounded-full border text-sm font-medium transition-colors ${
                   isSelected
-                    ? 'bg-primary1 text-white border-primary1'
-                    : 'bg-white text-gray-600 border-gray-300 hover:border-primary1 hover:text-primary1'
+                    ? 'bg-primary1 text-text1 border-primary1'
+                    : 'bg-white text-text2 border-border-strong hover:border-primary1 hover:text-primary-ink'
                 }`}
               >
                 {opt.label}

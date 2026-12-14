@@ -16,6 +16,14 @@ const nextConfig: NextConfig = {
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
       '',
   },
+  async redirects() {
+    return [{
+      source: '/:path*',
+      has: [{ type: 'host', value: '(?:www\\.matchichi\\.com|(?:www\\.)?kkosunnae\\.com)' }],
+      destination: 'https://matchichi.com/:path*',
+      permanent: true,
+    }];
+  },
   async headers() {
     return [
       {

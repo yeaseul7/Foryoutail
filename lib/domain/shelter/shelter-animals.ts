@@ -275,23 +275,6 @@ function upKindNamesFromCode(upkind?: string): string[] | null {
   return UP_KIND_CODE_TO_NAME[upkind.trim()] ?? null;
 }
 
-export async function loadAllShelterAnimals(): Promise<ShelterAnimalItem[]> {
-  const supabaseAdmin = await createSupabaseAdminClient();
-  const { data, error } = await supabaseAdmin
-    .from('animals')
-    .select('*')
-    .order('notice_start_date', { ascending: false, nullsFirst: false })
-    .limit(5000);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  return (data ?? [])
-    .map((row) => supabaseRowToShelterAnimal(row as ShelterAnimalRow))
-    .sort(sortShelterItemsByRecencyDesc);
-}
-
 export async function queryShelterAnimals(
   params: ShelterDataQueryParams,
 ): Promise<{
@@ -304,7 +287,8 @@ export async function queryShelterAnimals(
   const pageNo = pageNum(params.pageNo, 1);
   const numOfRows = rowsNum(params.numOfRows, 1000);
   const from = (pageNo - 1) * numOfRows;
-  const to = from + numOfRows + 200;
+  const pagingOnly = Object.keys(params).every((key) => ['pageNo', 'numOfRows', 'sort'].includes(key));
+  const to = pagingOnly ? from + numOfRows - 1 : from + numOfRows + 200;
 
   const supabaseAdmin = await createSupabaseAdminClient();
   let query = supabaseAdmin
@@ -323,7 +307,7 @@ export async function queryShelterAnimals(
       : query.order('notice_start_date', { ascending: false, nullsFirst: false });
   }
 
-  query = query.range(from, Math.min(to, from + 999));
+  query = query.order('desertion_no', { ascending: false }).order('id').range(from, Math.min(to, from + 999));
 
   const beginDate = yyyymmddToIsoDate(params.bgnde);
   const endDate = yyyymmddToIsoDate(params.endde);

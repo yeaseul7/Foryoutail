@@ -17,15 +17,13 @@
   "dependencies": {
     "@next/bundle-analyzer": "^16.1.6",
     "@supabase/supabase-js": "^2.104.1",
-    "@types/sanitize-html": "^2.16.1",
     "dotenv": "^17.2.3",
-    "next": "16.2.3",
+    "next": "16.5.1",
     "react": "19.2.0",
     "react-dom": "19.2.0",
     "react-hotkeys-hook": "^5.2.1",
     "react-icons": "^5.5.0",
-    "react-window": "^1.8.11",
-    "sanitize-html": "^2.17.7"
+    "react-window": "^1.8.11"
   },
   "devDependencies": {
     "@opennextjs/cloudflare": "^1.19.4",

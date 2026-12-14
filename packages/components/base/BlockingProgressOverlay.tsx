@@ -47,28 +47,28 @@ export default function BlockingProgressOverlay({
       <div className="w-full max-w-sm rounded-2xl bg-white px-6 py-8 text-center shadow-lg">
         {isSuccess ? (
           <HiCheckCircle
-            className="mx-auto mb-4 h-14 w-14 text-emerald-500"
+            className="mx-auto mb-4 h-14 w-14 text-success"
             aria-hidden
           />
         ) : (
           <div
-            className="mx-auto mb-5 h-11 w-11 shrink-0 animate-spin rounded-full border-[3px] border-gray-200 border-t-primary1"
+            className="mx-auto mb-5 h-11 w-11 shrink-0 animate-spin rounded-full border-[3px] border-border border-t-primary1"
             aria-hidden
           />
         )}
-        <p id="blocking-progress-title" className="text-base font-semibold text-gray-900">
+        <p id="blocking-progress-title" className="text-base font-semibold text-text1">
           {headline}
         </p>
-        <p id="blocking-progress-desc" className="mt-1 text-sm text-gray-500">
+        <p id="blocking-progress-desc" className="mt-1 text-sm text-text2">
           {description}
         </p>
 
         <div
-          className="relative mt-6 h-1.5 w-full overflow-hidden rounded-full bg-gray-100"
+          className="relative mt-6 h-1.5 w-full overflow-hidden rounded-full bg-surface-muted"
           aria-hidden
         >
           {isSuccess ? (
-            <div className="h-full w-full rounded-full bg-emerald-500 transition-all duration-300" />
+            <div className="h-full w-full rounded-full bg-success transition-all duration-300" />
           ) : (
             <div className="absolute inset-y-0 left-0 w-[38%] rounded-full bg-primary1 animate-overlayIndeterminate" />
           )}

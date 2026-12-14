@@ -8,13 +8,13 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/',
     display: 'standalone',
     background_color: '#ffffff',
-    theme_color: '#F45F4A',
+    theme_color: '#F8D66D',
     lang: 'ko-KR',
     categories: ['lifestyle', 'pets'],
     icons: [
       {
-        src: '/static/images/findme-app-icon.png',
-        sizes: 'any',
+        src: '/static/images/findme-app-icon.png?v=3',
+        sizes: '512x512',
         type: 'image/png',
       },
     ],

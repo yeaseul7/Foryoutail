@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useFilePreview } from '@/hooks/useFilePreview';
-import Image from 'next/image';
+import { HiOutlineCamera } from 'react-icons/hi2';
 import { MdClose, MdCloudUpload } from 'react-icons/md';
 import { useLanguage } from '@/lib/i18n/language';
 
@@ -72,23 +72,16 @@ export default function ImageSearchButton({
         }}
         aria-label={isEnglish ? 'Search by image' : '이미지로 검색'}
         aria-expanded={open}
-        className="flex h-10 w-10 items-center justify-center rounded-full text-primary1 transition hover:bg-primary-soft"
+        className="flex h-10 w-10 items-center justify-center rounded-full text-text1 transition hover:bg-primary-soft"
       >
-        <Image
-          src="/static/images/ai-image-search-icon.png"
-          alt=""
-          width={32}
-          height={32}
-          className="h-8 w-8 object-contain"
-          aria-hidden
-        />
+        <HiOutlineCamera className="size-5" aria-hidden />
       </button>
 
       {open && (
-        <div className="absolute -right-5 top-full z-[120] mt-3 w-[min(24rem,calc(100vw-2rem))] rounded-[20px] border border-[#eadfd7] bg-white p-5 shadow-[0_18px_50px_rgba(51,45,42,0.16)] sm:right-0">
+        <div className="absolute -right-2 top-full z-[120] mt-3 w-[min(24rem,calc(100vw-2rem))] rounded-[20px] border border-border bg-white p-5 shadow-dropdown sm:right-0">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-bold text-slate-900">{isEnglish ? 'Search with an image' : '이미지로 검색'}</h2>
-            <button type="button" onClick={closePopover} aria-label={isEnglish ? 'Close' : '닫기'} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100">
+            <h2 className="text-base font-bold text-text1">{isEnglish ? 'Search with an image' : '이미지로 검색'}</h2>
+            <button type="button" onClick={closePopover} aria-label={isEnglish ? 'Close' : '닫기'} className="rounded-full p-1.5 text-text2 hover:bg-surface-muted">
               <MdClose className="h-5 w-5" />
             </button>
           </div>
@@ -109,9 +102,9 @@ export default function ImageSearchButton({
               <img src={preview} alt={isEnglish ? 'Selected image' : '선택한 이미지'} className="max-h-44 w-full object-contain" />
             ) : (
               <>
-                <MdCloudUpload className="h-10 w-10 text-primary1" aria-hidden />
-                <span className="mt-3 text-sm font-semibold text-slate-700">{isEnglish ? 'Drag an image here' : '이미지를 여기에 드래그하세요'}</span>
-                <span className="mt-1 text-xs text-slate-500">{isEnglish ? 'or choose a file' : '또는 파일을 선택하세요'}</span>
+                <MdCloudUpload className="h-10 w-10 text-primary-ink" aria-hidden />
+                <span className="mt-3 text-sm font-semibold text-text1">{isEnglish ? 'Drag an image here' : '이미지를 여기에 드래그하세요'}</span>
+                <span className="mt-1 text-xs text-text2">{isEnglish ? 'or choose a file' : '또는 파일을 선택하세요'}</span>
               </>
             )}
           </button>
@@ -122,7 +115,7 @@ export default function ImageSearchButton({
               type="button"
               disabled={saving}
               onClick={() => void moveToAiSearch()}
-              className="mt-4 w-full rounded-[14px] bg-primary1 px-5 py-3 text-sm font-bold text-white hover:bg-primary2 disabled:opacity-50"
+              className="mt-4 w-full rounded-[14px] bg-primary1 px-5 py-3 text-sm font-bold text-text1 hover:bg-primary2 disabled:opacity-50"
             >
               {saving ? (isEnglish ? 'Searching...' : '검색 중...') : (isEnglish ? 'Search with AI' : 'AI로 검색')}
             </button>

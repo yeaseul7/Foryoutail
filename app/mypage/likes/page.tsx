@@ -22,14 +22,14 @@ export default function LikedAnimalsPage() {
   return (
     <main className="page-container-full">
       <PageTemplate>
-        <section className="mx-auto w-full max-w-7xl flex-1 py-8 sm:py-10">
+        <section className="w-full flex-1 py-[var(--section-gap)]">
           <div className="mb-6 flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-500">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary-soft text-primary-ink">
               <HiHeart className="h-6 w-6" aria-hidden />
             </span>
             <div>
-              <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">{t('찜한 동물', 'Saved animals')}</h1>
-              <p className="mt-1 text-sm text-slate-500">{t('관심 있게 본 아이들을 다시 확인해보세요.', 'Revisit the animals you saved.')}</p>
+              <h1 className="type-h1">{t('찜한 동물', 'Saved animals')}</h1>
+              <p className="mt-1 text-sm text-text2">{t('관심 있게 본 아이들을 다시 확인해보세요.', 'Revisit the animals you saved.')}</p>
             </div>
           </div>
           {loading ? <Loading /> : user ? <LikedAnimalList userId={user.uid} /> : null}

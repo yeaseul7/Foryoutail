@@ -23,29 +23,15 @@ export function extractFirstImage(html: string | undefined): string | null {
   return match && match[1] ? match[1] : null;
 }
 
-/**
- * baseUrl을 가져옵니다.
- * 환경 변수 우선순위: NEXT_PUBLIC_BASE_URL > VERCEL_URL > localhost
- */
+// All public metadata uses the same origin, including builds on preview hosts.
 export function getBaseUrl(): string {
-  if (process.env.NEXT_PUBLIC_BASE_URL) {
-    return process.env.NEXT_PUBLIC_BASE_URL.replace(/\/$/, '');
-  }
-
-  if (process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL}`;
-  }
-
-  return process.env.NODE_ENV === 'production'
-    ? 'https://matchichi.com'
-    : 'http://localhost:3003';
+  return 'https://matchichi.com';
 }
-
 
 export function normalizeImageUrl(
   imageUrl: string | null | undefined,
   baseUrl: string,
-  defaultImagePath: string = '/static/images/matchichi-social.png',
+  defaultImagePath: string = '/static/images/matchichi-social.png?v=3',
 ): string {
   if (!imageUrl) {
     return `${baseUrl}${defaultImagePath}`;
@@ -94,7 +80,7 @@ export function generateMetadata(options: GenerateMetadataOptions): Metadata {
     type = 'website',
     siteName = 'matchichi',
     locale = 'ko_KR',
-    defaultImagePath = '/static/images/matchichi-social.png',
+    defaultImagePath = '/static/images/matchichi-social.png?v=3',
     includeCanonical = true, // 기본값을 true로 추천 (SEO 중복 방지)
     includeTwitterCreator = false,
     imageAlt,
@@ -165,7 +151,7 @@ export function generateDefaultMetadata(
 ): Metadata {
   const {
     type = 'website',
-    defaultImagePath = '/static/images/matchichi-social.png',
+    defaultImagePath = '/static/images/matchichi-social.png?v=3',
     includeCanonical = true,
     includeTwitterCreator = false,
     imageWidth = 1200,

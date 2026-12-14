@@ -34,17 +34,17 @@ export default function AnimalActions({ animal }: { animal: ShelterAnimalItem })
         onClick={handleLike}
         disabled={isUpdating}
         aria-label={isLiked ? t('관심 공고 해제', 'Remove saved listing') : t('관심 공고 저장', 'Save listing')}
-        className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${isLiked ? 'bg-red-100 hover:bg-red-200' : 'bg-gray-100 hover:bg-gray-200'} ${isUpdating ? 'cursor-not-allowed opacity-50' : ''}`}
+        className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${isLiked ? 'bg-alert/10 hover:bg-alert/20' : 'bg-surface-muted hover:bg-border'} ${isUpdating ? 'cursor-not-allowed opacity-50' : ''}`}
       >
-        {isLiked ? <HiHeart className="h-5 w-5 text-alert" /> : <HiOutlineHeart className="h-5 w-5 text-[#817873]" />}
+        {isLiked ? <HiHeart className="h-5 w-5 text-alert-ink" /> : <HiOutlineHeart className="h-5 w-5 text-text2" />}
       </button>
       <button
         type="button"
         onClick={() => void handleShare()}
         aria-label={t('공고 공유', 'Share listing')}
-        className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 transition-colors hover:bg-gray-200"
+        className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-muted transition-colors hover:bg-border"
       >
-        <HiShare className="h-5 w-5 text-gray-600" />
+        <HiShare className="h-5 w-5 text-text2" />
       </button>
     </div>
   );

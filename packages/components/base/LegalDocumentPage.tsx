@@ -34,7 +34,7 @@ export default function LegalDocumentPage({
     <main className="page-container-full">
       <PageTemplate>
         <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col bg-transparent px-5 py-10 sm:px-10 sm:py-14 lg:px-14">
-          <header className="border-b border-[#e5dfdb] pb-10 sm:pb-12">
+          <header className="border-b border-border pb-10 sm:pb-12">
             <h1 className="text-3xl font-bold tracking-tight text-text1 sm:text-4xl">
               {content.title}
             </h1>
@@ -48,7 +48,7 @@ export default function LegalDocumentPage({
             {content.sections.map((section) => (
               <section
                 key={section.title}
-                className="border-b border-[#e5dfdb] py-10 sm:py-12"
+                className="border-b border-border py-10 sm:py-12"
               >
                 <h2 className="text-2xl font-bold tracking-tight text-text1 sm:text-3xl">
                   {section.title}
@@ -67,11 +67,11 @@ export default function LegalDocumentPage({
             <p className="mt-2">
               {t('관련 문서:', 'Related documents:')}
               {' '}
-              <Link href="/privacy" className="text-primary1 hover:underline">
+              <Link href="/privacy" className="text-primary-ink hover:underline">
                 {t('개인정보처리방침', 'Privacy Policy')}
               </Link>
               {' · '}
-              <Link href="/terms" className="text-primary1 hover:underline">
+              <Link href="/terms" className="text-primary-ink hover:underline">
                 {t('서비스 이용약관', 'Terms of Service')}
               </Link>
             </p>

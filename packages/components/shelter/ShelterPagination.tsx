@@ -14,7 +14,7 @@ function paginationItems(currentPage: number, totalPages: number): Array<number 
   return items;
 }
 
-const arrowClass = 'flex h-10 w-10 items-center justify-center rounded-xl border border-[#eadfd7] bg-white text-xl text-[#5f5752] hover:border-primary1/60 hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-40';
+const arrowClass = 'flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-xl text-text2 hover:border-primary1/60 hover:bg-primary-soft disabled:cursor-not-allowed disabled:opacity-40';
 
 export default function ShelterPagination({ page, totalPages, onChange }: {
   page: number;
@@ -31,10 +31,10 @@ export default function ShelterPagination({ page, totalPages, onChange }: {
         {paginationItems(page, totalPages).map((item) => typeof item === 'number' ? (
           <button key={item} type="button" onClick={() => onChange(item)} aria-label={t(`${item}페이지`, `Page ${item}`)}
             aria-current={item === page ? 'page' : undefined}
-            className="flex h-10 min-w-8 items-center justify-center rounded-lg px-1 text-sm font-bold text-[#817873] hover:bg-primary-soft aria-[current=page]:text-primary1">
+            className="flex h-10 min-w-8 items-center justify-center rounded-lg px-1 text-sm font-bold text-text2 hover:bg-primary-soft aria-[current=page]:text-primary-ink">
             {item}
           </button>
-        ) : <span key={item} className="min-w-5 text-center text-[#9a918b]" aria-hidden>…</span>)}
+        ) : <span key={item} className="min-w-5 text-center text-text2" aria-hidden>…</span>)}
       </div>
       <button type="button" disabled={page >= totalPages} onClick={() => onChange(page + 1)} className={arrowClass} aria-label={t('다음 페이지', 'Next page')}>
         <MdChevronRight aria-hidden />

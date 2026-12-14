@@ -38,9 +38,9 @@ export default function CardImage({
       {(!isLoaded || hasError) && (
         <Image
           src={fallbackSrc}
-          alt=""
+          alt={hasError ? alt : ''}
           fill
-          aria-hidden
+          aria-hidden={!hasError}
           className={className}
           sizes={sizes}
           priority={priority}
