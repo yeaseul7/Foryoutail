@@ -18,6 +18,12 @@ export function normalizeAnimalImageUrl(src: string): string {
 
   try {
     const url = new URL(src);
+    const downloadPath = '/openapi/service/rest/fileDownloadSrvc';
+    if (url.hostname === 'openapi.animal.go.kr' && url.pathname.startsWith(downloadPath + '/files/shelter/')) {
+      const official = new URL('https://www.animal.go.kr/front/fileMng/imageView.do');
+      official.searchParams.set('f', url.pathname.slice(downloadPath.length));
+      return official.href;
+    }
     if (url.protocol === 'http:') {
       url.protocol = 'https:';
     }

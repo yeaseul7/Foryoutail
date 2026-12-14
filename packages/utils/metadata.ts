@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import { normalizeAnimalImageUrl } from './imageSource';
 
 /**
  * HTML에서 텍스트를 추출합니다.
@@ -37,9 +38,7 @@ export function normalizeImageUrl(
     return `${baseUrl}${defaultImagePath}`;
   }
 
-  const safeImageUrl = imageUrl.startsWith('http://')
-    ? imageUrl.replace('http://', 'https://')
-    : imageUrl;
+  const safeImageUrl = normalizeAnimalImageUrl(imageUrl).replace(/^http:\/\//, 'https://');
 
   if (safeImageUrl.startsWith('/')) {
     return `${baseUrl}${safeImageUrl}`;

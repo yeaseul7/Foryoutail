@@ -21,7 +21,7 @@ export default function HeroBanner({ initialPage, year }: { initialPage: FetchSh
   const stage = useRef<HTMLDivElement>(null);
   const touch = useRef<{ id: number; x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState<boolean | null>(null);
   const canAdvance = initialPage.items.length > 1 || initialPage.hasMore;
 
   useEffect(() => {
@@ -138,7 +138,7 @@ export default function HeroBanner({ initialPage, year }: { initialPage: FetchSh
           {animal && <p className="mt-3 font-semibold">{[breed, animal.careNm].filter(Boolean).join(' · ')}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {href && <Link href={href} className="ui-button ui-button-outline h-9">{t('공고 보기', 'View listing')}<MdChevronRight aria-hidden /></Link>}
-            {canAdvance && <button type="button" onClick={() => setPlaying(!playing)} className="grid size-9 place-items-center rounded-full hover:bg-white" aria-label={playing ? t('자동 전환 일시정지', 'Pause rotation') : t('자동 전환 재생', 'Start rotation')}>
+            {canAdvance && <button type="button" disabled={playing === null} onClick={() => setPlaying(!playing)} className="grid size-9 place-items-center rounded-full hover:bg-white" aria-label={playing ? t('자동 전환 일시정지', 'Pause rotation') : t('자동 전환 재생', 'Start rotation')}>
               {playing ? <MdPause aria-hidden /> : <MdPlayArrow aria-hidden />}
             </button>}
           </div>
