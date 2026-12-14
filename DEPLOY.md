@@ -1,5 +1,13 @@
 # Cloudflare 배포
 
+## 입양 공고 추천템
+
+- Supabase에 `supabase/migrations/20261214020000_adoption_products.sql`을 적용합니다.
+- 쿠팡 승인 전에는 키 두 개를 모두 비워 두고 토스 추천템부터 운영할 수 있습니다. 이때 쿠팡 동기화는 정상 종료합니다.
+- 승인 후 쿠팡 파트너스의 `COUPANG_ACCESS_KEY`, `COUPANG_SECRET_KEY`를 GitHub Actions Secrets에 등록합니다. 동기화는 기존 `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`를 사용합니다. 채널 추적 ID가 있으면 Actions Variables에 `COUPANG_SUB_ID`를 등록합니다.
+- 기본 브랜치에서 `Sync Coupang pet best` 워크플로가 6시간마다 실행됩니다. 첫 목록은 Actions에서 해당 워크플로를 수동 실행해 채울 수 있습니다. 동기화 실패 시 직전 목록을 보존하며, 상세 화면은 조회 시점 기준 24시간 이내에 갱신된 목록을 표시합니다.
+- 토스 상품은 기존 관리자 계정(`public.users.fulladmin`)으로 마이페이지 → 계정 설정 → 추천템 관리에서 등록·삭제합니다. 상품명, 토스쇼핑 상품 URL 또는 쉐어링크, 대상 동물을 입력합니다. 각 공고에는 공통 상품과 해당 축종 상품을 합쳐 최근 등록한 6개까지 표시합니다.
+
 ## 배포 방식
 
 이 프로젝트는 Cloudflare Pages의 `next-on-pages`가 아니라 `@opennextjs/cloudflare` 기반 Cloudflare Workers 배포를 사용합니다.

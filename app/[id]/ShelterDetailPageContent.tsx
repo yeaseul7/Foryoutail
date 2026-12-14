@@ -7,6 +7,7 @@ import PageTemplate from '@/packages/components/base/PageTemplate';
 import PageFooter from '@/packages/components/base/PageFooter';
 import AnimalImgCard from '@/packages/components/shelter/AnimalImgCard';
 import AnimalInfoCard from '@/packages/components/shelter/AnimalInfoCard';
+import AdoptionProducts from '@/packages/components/shelter/AdoptionProducts';
 import ShelterOperationInfoComponent from '@/packages/components/common/AnimalNotice';
 import type { ShelterAnimalItem } from '@/packages/type/postType';
 import type { ShelterInfoItem } from '@/packages/type/shelterTyps';
@@ -128,6 +129,7 @@ export default function ShelterDetailPageContent({
                 </Link>
               </div>
             </div>
+            <AdoptionProducts key={animalData.upKindCd} animalKind={animalData.upKindCd} />
           </article>
         </PageTemplate>
         <PageFooter />

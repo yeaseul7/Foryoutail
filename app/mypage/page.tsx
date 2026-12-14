@@ -7,7 +7,7 @@ import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { FaCheck, FaGear, FaHeart, FaPen, FaRegComment, FaRegHeart, FaTableCellsLarge, FaXmark } from 'react-icons/fa6';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useLanguage } from '@/lib/i18n/language';
-import { type AppAuthUser, useAuth } from '@/lib/supabase/auth';
+import { type AppAuthUser, useAuth, useCurrentPublicProfile } from '@/lib/supabase/auth';
 import { loadSupabaseBrowserConfig, supabase } from '@/lib/supabase/client';
 import PageFooter from '@/packages/components/base/PageFooter';
 import Loading from '@/packages/components/base/Loading';
@@ -87,6 +87,7 @@ export default function MyPage() {
 function MyProfile({ user }: { user: AppAuthUser }) {
   const router = useRouter();
   const { logout, updateUserProfile } = useAuth();
+  const profile = useCurrentPublicProfile();
   const { photoURL, nickname } = useUserProfile();
   const { t } = useLanguage();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -235,6 +236,7 @@ function MyProfile({ user }: { user: AppAuthUser }) {
             <div ref={menuRef} className="absolute right-3 top-0 sm:right-8">
               <button type="button" onClick={() => setMenuOpen((open) => !open)} className="rounded-full p-2.5 text-xl text-[#5f5752] transition hover:bg-[#f5f2ef]" aria-label={t('계정 설정', 'Account settings')}><FaGear aria-hidden /></button>
               {menuOpen && <div className="absolute right-0 top-12 z-20 w-36 overflow-hidden rounded-xl border border-[#eadfd7] bg-white py-1 text-sm font-bold shadow-xl">
+                {profile?.user?.fulladmin && <Link href="/admin/adoption-products" className="block px-4 py-2.5 text-text1 hover:bg-surface-muted">{t('추천템 관리', 'Adoption picks')}</Link>}
                 <button type="button" onClick={() => void handleLogout()} className="block w-full px-4 py-2.5 text-left text-[#332d2a] hover:bg-[#f5f2ef]">{t('로그아웃', 'Log out')}</button>
                 <button type="button" disabled={deleting} onClick={() => void deleteAccount()} className="block w-full px-4 py-2.5 text-left text-alert hover:bg-[#fff2f2] disabled:opacity-50">{deleting ? t('탈퇴 중...', 'Deleting...') : t('회원 탈퇴', 'Delete account')}</button>
               </div>}
