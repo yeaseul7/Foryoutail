@@ -5,7 +5,7 @@ const DETAIL_PATH = '/413587202600220';
 test('주요 페이지와 API가 정상 응답한다', async ({ request }) => {
   const pages = [
     '/',
-    '/',
+    '/adoption-products',
     DETAIL_PATH,
     '/register',
     '/mypage/likes',

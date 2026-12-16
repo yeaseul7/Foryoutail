@@ -35,7 +35,7 @@ async function animalPages(): Promise<MetadataRoute.Sitemap> {
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [animals, shelters] = await Promise.all([animalPages(), getCachedShelterRefs()]);
   return [
-    ...['', '/privacy', '/terms', '/feedback'].map((path) => ({ url: baseUrl + path })),
+    ...['', '/adoption-products', '/privacy', '/terms', '/feedback'].map((path) => ({ url: baseUrl + path })),
     ...animals,
     ...shelters.map(({ careNm, careRegNo }) => ({
       url: `${baseUrl}/shelters/${encodeURIComponent(createShelterSlug(careNm, careRegNo))}`,

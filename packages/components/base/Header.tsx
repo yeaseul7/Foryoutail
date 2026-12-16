@@ -49,6 +49,7 @@ export default function Header({ visibleHeaderButtons = true }: HeaderProps) {
 
   const menus = [
     { href: '/', label: isEnglish ? 'Adopt' : '입양하기', active: pathname === '/' || /^\/\d+$/.test(pathname) },
+    { href: '/adoption-products', label: isEnglish ? 'Adoption supplies' : '추천템', active: pathname === '/adoption-products' },
   ];
 
   return (

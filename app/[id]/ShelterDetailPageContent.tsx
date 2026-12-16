@@ -7,7 +7,6 @@ import PageTemplate from '@/packages/components/base/PageTemplate';
 import PageFooter from '@/packages/components/base/PageFooter';
 import AnimalImgCard from '@/packages/components/shelter/AnimalImgCard';
 import AnimalInfoCard from '@/packages/components/shelter/AnimalInfoCard';
-import AdoptionProducts from '@/packages/components/shelter/AdoptionProducts';
 import ShelterOperationInfoComponent, { PhoneNumber } from '@/packages/components/common/AnimalNotice';
 import type { ShelterAnimalItem } from '@/packages/type/postType';
 import type { ShelterInfoItem } from '@/packages/type/shelterTyps';
@@ -128,7 +127,12 @@ export default function ShelterDetailPageContent({
                 </Link>
               </div>
             </div>
-            <AdoptionProducts key={animalData.upKindCd} animalKind={animalData.upKindCd} />
+            <Link
+              href={animalData.upKindCd ? `/adoption-products?kind=${encodeURIComponent(animalData.upKindCd)}` : '/adoption-products'}
+              className="mx-4 self-start text-sm font-bold text-primary-ink underline underline-offset-4 sm:mx-0"
+            >
+              {t('입양 준비 추천템 보기', 'Browse adoption supplies')}
+            </Link>
           </article>
         </PageTemplate>
         <PageFooter />

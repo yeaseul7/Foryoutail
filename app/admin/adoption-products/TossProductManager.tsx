@@ -90,7 +90,7 @@ function Editor() {
       <fieldset disabled={busy || !rows} className="space-y-3">
         <label className="block">{t('상품명', 'Product name')}<input className={inputClass} name="name" maxLength={120} required /></label>
         <label className="block">{t('토스쇼핑 상품 링크', 'Toss Shopping product link')}<input className={inputClass} type="url" name="url" maxLength={2048} required /></label>
-        <label className="block">{t('대상 동물', 'Show on listings for')}<select className={inputClass} name="kind" defaultValue="all">
+        <label className="block">{t('대상 동물', 'Recommended for')}<select className={inputClass} name="kind" defaultValue="all">
           {Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{label[isEnglish ? 1 : 0]}</option>)}
         </select></label>
         <button className="rounded-lg bg-primary1 px-4 py-2 font-bold text-text1 hover:bg-primary2 disabled:opacity-50">{t('추천템 등록', 'Add product')}</button>
