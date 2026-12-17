@@ -7,9 +7,8 @@ import { getFeaturedAnimals } from '@/lib/server/featured-animals';
 import HeroBanner from '@/packages/components/common/HeroBanner';
 import AbandonedCardSkeleton from '@/packages/components/skeleton/AbandonedCardSkeleton';
 import { generateDefaultMetadata, getBaseUrl } from '@/packages/utils/metadata';
-import { applyShelterClientFilters, SHELTER_API_PAGE_SIZE } from '@/lib/client/shelter';
+import { SHELTER_API_PAGE_SIZE } from '@/lib/shelter/listQuickFilter';
 import { getCachedShelterAnimals } from '@/lib/server/cached-shelter';
-import { applyListQuickFilter } from '@/lib/shelter/listQuickFilter';
 import { parseShelterUrlFilters, type ShelterSearchParams } from '@/lib/shelter/urlFilters';
 
 export const revalidate = 600;
@@ -62,11 +61,11 @@ export default async function Shelter({
       orgNm: filters.orgNm ?? undefined,
       searchQuery: filters.searchQuery || undefined,
       sort: filters.sortOrder,
-      listQuick: listQuickFilter === 'noticeEnding' ? listQuickFilter : undefined,
+      listQuick: listQuickFilter ?? undefined,
+      quickFilter: filters.quickFilter ?? undefined,
     }),
     getFeaturedAnimals(null),
   ]);
-  const items = applyListQuickFilter(applyShelterClientFilters(result.items, filters), listQuickFilter);
 
   return (
     <main className="page-container-full">
@@ -74,7 +73,7 @@ export default async function Shelter({
         <HeroBanner initialPage={featured} year={new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Seoul' }).format(new Date())} />
         <Suspense fallback={<ShelterPostsFallback />}>
           <AdoptionSearchView
-            initialData={{ items, hasMore: result.hasMore, totalCount: result.totalCount }}
+            initialData={{ items: result.items, hasMore: result.hasMore, totalCount: result.totalCount }}
             initialFilters={filters}
             initialListQuickFilter={listQuickFilter}
           />

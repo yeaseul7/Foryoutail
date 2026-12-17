@@ -7,9 +7,9 @@ test('복원된 공고 목록에서 다음 페이지로 이동하면 새로고�
     const key = 'kkosunnae_shelter_list_cache';
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, JSON.stringify({
-      version: 7, savedAt: Date.now(), query: '', filters, listQuickFilter: null,
+      version: 8, savedAt: Date.now(), query: '', filters, listQuickFilter: null,
       items: [{ id: 'cached', desertionNo: 'cached', processState: 'protect' }],
-      pageNo: 2, pageSize: 50, totalCount: 125, hasMore: true, scrollY: 0, imageSearchActive: false,
+      pageNo: 2, totalCount: 125, hasMore: true, scrollY: 0, imageSearchActive: false,
     }));
   }, filters);
   await page.route('**/api/shelter-data?**', async (route) => {
@@ -115,14 +115,15 @@ test('자연어 검색에서 손상된 응답과 실제 결과 0건을 구별한
   await expect(error).toHaveCount(0);
 });
 
-test('모바일 크기로 바꾸는 동안 고양이를 선택하면 이전 목록 요청을 취소하고 선택을 유지한다', async ({ page }) => {
+test('모바일에서 검색 중 고양이를 선택하면 50건 단위를 유지하고 이전 요청을 취소한다', async ({ page }) => {
   let release!: () => void;
   const slow = new Promise<void>((resolve) => { release = resolve; });
   const mobileDog = (request: { url(): string }) => {
     const url = new URL(request.url());
-    return url.pathname === '/api/shelter-data' && url.searchParams.get('upkind') === '417000' && url.searchParams.get('numOfRows') === '10';
+    return url.pathname === '/api/shelter-data' && url.searchParams.get('upkind') === '417000' && url.searchParams.get('numOfRows') === '50';
   };
   await page.route('**/api/shelter-data?**', async (route) => {
+    expect(new URL(route.request().url()).searchParams.get('numOfRows')).toBe('50');
     const isDog = mobileDog(route.request());
     if (isDog) await slow;
     const id = isDog ? 'old-dog' : 'new-cat';
@@ -133,9 +134,12 @@ test('모바일 크기로 바꾸는 동안 고양이를 선택하면 이전 목�
   try {
     await page.goto('/?lang=ko');
     await expect(page.getByRole('radio', { name: '강아지' })).toBeChecked();
-    const resizeRequest = page.waitForRequest(mobileDog);
     await page.setViewportSize({ width: 390, height: 844 });
-    await resizeRequest;
+    const search = page.getByRole('textbox', { name: '공고 검색어' });
+    await search.fill('구조');
+    const pendingDog = page.waitForRequest(mobileDog);
+    await search.press('Enter');
+    await pendingDog;
     const cancelled = new Set<string>();
     page.on('requestfailed', (request) => { if (mobileDog(request)) cancelled.add(request.url()); });
     await page.getByRole('radio', { name: '고양이' }).click();
@@ -162,12 +166,12 @@ test('정렬을 바꾼 뒤 실패한 페이지 번호를 키보드로 재시도�
   await page.route('**/api/shelter-data?**', (route) => {
     const params = new URL(route.request().url()).searchParams;
     const pageNo = Number(params.get('pageNo'));
+    expect(params.get('listQuick')).toBe('neutered');
     const retry = calls.includes(params.toString());
     calls.push(params.toString());
     if (pageNo === 3 && !retry) return route.fulfill({ status: 503, json: {} });
     return route.fulfill({ json: { response: { body: { pageNo, totalCount: 200, items: { item: [
       { id: 'yes-' + pageNo, desertionNo: 'yes-' + pageNo, processState: 'protect', neuterYn: 'Y' },
-      { id: 'no-' + pageNo, desertionNo: 'no-' + pageNo, processState: 'protect', neuterYn: 'N' },
     ] } } } } });
   });
   await page.goto('/?lang=ko&listQuick=neutered');
@@ -251,4 +255,43 @@ test('AI 결과에서 축종을 좁힌 뒤 새로고침해도 다른 축종을 �
   await expect(page.locator('a[href="/ai-dog"]')).toBeVisible();
   await expect(page.locator('a[href="/ai-cat"]')).toHaveCount(0);
   expect(searches).toBe(1);
+});
+
+test('DB 검색과 필터를 함께 적용한 목록이 50건씩 겹침 없이 이어진다', async ({ request }) => {
+  const params = { searchQuery: '믹스', quickFilter: 'gentle', upkind: '417000', sex_cd: 'F', numOfRows: '1000' };
+  const read = async (pageNo: number) => {
+    const response = await request.get('/api/shelter-data', { params: { ...params, pageNo } });
+    expect(response.ok()).toBe(true);
+    return (await response.json()).response.body;
+  };
+  const [first, second] = await Promise.all([read(1), read(2)]);
+  expect(first.numOfRows).toBe(50);
+  expect(first.totalCount).toBeGreaterThan(100);
+  expect(second.totalCount).toBe(first.totalCount);
+  expect(first.items.item).toHaveLength(50);
+  expect(second.items.item).toHaveLength(50);
+  const ids = new Set<string>();
+  for (const item of [...first.items.item, ...second.items.item]) {
+    expect(item.sexCd).toBe('F');
+    expect(item.upKindCd).toBe('417000');
+    expect(item.specialMark.replace(/\s/g, '')).toMatch(/순한|온순|착함|착한|순둥|온화|차분|얌전|조용|성격이?좋|무난|공격성없|사납지않|겁이없/);
+    expect(item).not.toHaveProperty('careTel');
+    ids.add(item.desertionNo);
+  }
+  expect(ids.size).toBe(100);
+  const last = await read(Math.ceil(first.totalCount / 50));
+  expect([last.items.item].flat()).toHaveLength((first.totalCount - 1) % 50 + 1);
+
+  // 검색 대상인 보호소 주소는 목록 카드 응답에 포함되지 않는다.
+  const desertionNo = first.items.item[0].desertionNo;
+  const detail = await request.get('/api/shelter-data', { params: { desertion_no: desertionNo } });
+  const { careAddr } = (await detail.json()).response.body.items.item;
+  expect(careAddr).toBeTruthy();
+  for (const [searchQuery, count] of [[careAddr, 1], ['없는공고%_*,()"', 0]] as const) {
+    const lookup = await request.get('/api/shelter-data', { params: { desertion_nos: desertionNo, searchQuery } });
+    expect(lookup.ok()).toBe(true);
+    const body = (await lookup.json()).response.body;
+    expect(body.totalCount).toBe(count);
+    expect(body.items.item?.desertionNo ?? null).toBe(count ? desertionNo : null);
+  }
 });

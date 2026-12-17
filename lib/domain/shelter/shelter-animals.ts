@@ -1,3 +1,6 @@
+import { SHELTER_API_PAGE_SIZE, type ListQuickFilterId } from '@/lib/shelter/listQuickFilter';
+import type { QuickFilterKey } from '@/lib/client/shelter';
+import { sidoLocation } from '@/static/data/sidoLocation';
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin';
 import type {
   ShelterAnimalItem,
@@ -27,7 +30,8 @@ export interface ShelterDataQueryParams {
   notice_no?: string;
   searchQuery?: string;
   orgNm?: string;
-  listQuick?: 'noticeEnding';
+  listQuick?: ListQuickFilterId;
+  quickFilter?: QuickFilterKey;
   sort?: 'notice' | 'rescue';
 }
 
@@ -193,10 +197,6 @@ function matchesState(item: ShelterAnimalItem, state?: string): boolean {
   return ps === state;
 }
 
-function isListableState(item: ShelterAnimalItem): boolean {
-  return matchesState(item, 'notice') || matchesState(item, 'protect');
-}
-
 function matchesSearchQuery(item: ShelterAnimalItem, q: string): boolean {
   const searchLower = q.toLowerCase();
   const rfidCd = item.rfidCd?.toLowerCase() || '';
@@ -215,18 +215,6 @@ function matchesSearchQuery(item: ShelterAnimalItem, q: string): boolean {
     kindFullNm.includes(searchLower) ||
     specialMark.includes(searchLower)
   );
-}
-
-function sortShelterItemsByRecencyDesc(a: ShelterAnimalItem, b: ShelterAnimalItem): number {
-  const toNum = (it: ShelterAnimalItem) =>
-    parseInt(String(it.noticeSdt || '0').replace(/\D/g, ''), 10) || 0;
-  return toNum(b) - toNum(a);
-}
-
-function sortShelterItemsByRescueDateDesc(a: ShelterAnimalItem, b: ShelterAnimalItem): number {
-  const toNum = (item: ShelterAnimalItem) =>
-    parseInt(String(item.happenDt || '0').replace(/\D/g, ''), 10) || 0;
-  return toNum(b) - toNum(a);
 }
 
 export function filterShelterAnimalsFromParams(
@@ -265,15 +253,12 @@ export function filterShelterAnimalsFromParams(
   });
 }
 
-function stateQueryValues(state?: string): string[] | null {
-  if (!state) return ['notice', 'protect'];
-  return [state];
-}
-
-function upKindNamesFromCode(upkind?: string): string[] | null {
-  if (!upkind) return null;
-  return UP_KIND_CODE_TO_NAME[upkind.trim()] ?? null;
-}
+// compact_mark removes whitespace. Shorter alternatives also cover their longer synonyms.
+const traitPatterns = {
+  likesHuman: '사람|교감|애교|붙임성|잘따름|사교성',
+  gentle: '순한|온순|착함|착한|순둥|온화|차분|얌전|조용|성격좋|성격이좋|무난|공격성없|사납지않|겁이없',
+  young: '어린|새끼|아기|유견|유묘|개월|생후|태어난지|아직어림|나이가어림',
+};
 
 export async function queryShelterAnimals(
   params: ShelterDataQueryParams,
@@ -285,29 +270,38 @@ export async function queryShelterAnimals(
   hasMore: boolean;
 }> {
   const pageNo = pageNum(params.pageNo, 1);
-  const numOfRows = rowsNum(params.numOfRows, 1000);
+  const numOfRows = Math.min(rowsNum(params.numOfRows, SHELTER_API_PAGE_SIZE), SHELTER_API_PAGE_SIZE);
   const from = (pageNo - 1) * numOfRows;
-  const pagingOnly = Object.keys(params).every((key) => ['pageNo', 'numOfRows', 'sort'].includes(key));
-  const to = pagingOnly ? from + numOfRows - 1 : from + numOfRows + 200;
-
-  const supabaseAdmin = await createSupabaseAdminClient();
-  let query = supabaseAdmin
-    .from('animals')
-    .select('*', { count: 'exact' });
+  const db = await createSupabaseAdminClient();
+  let query = db.from('shelter_animal_list')
+    .select('id,desertion_no,notice_no,kind_nm,process_state,up_kind_cd,up_kind_nm,age,birth_year,sex_cd,color_cd,special_mark,care_nm,org_nm,photo_url', { count: 'exact' })
+    .in('process_state', params.state ? [params.state.trim()] : ['notice', 'protect']);
 
   if (params.listQuick === 'noticeEnding') {
-    query = query
-      .gte('notice_end_date', seoulIsoDateAfter(0))
-      .lte('notice_end_date', seoulIsoDateAfter(7))
-      .order('notice_end_date', { ascending: true, nullsFirst: false })
-      .order('notice_start_date', { ascending: false, nullsFirst: false });
-  } else {
-    query = params.sort === 'rescue'
-      ? query.order('happened_date', { ascending: false, nullsFirst: false })
-      : query.order('notice_start_date', { ascending: false, nullsFirst: false });
+    query = query.gte('notice_end_date', seoulIsoDateAfter(0)).lte('notice_end_date', seoulIsoDateAfter(7))
+      .order('notice_end_date', { ascending: true });
+  } else if (params.quickFilter) {
+    query = query.order('upcoming_deadline', { ascending: true, nullsFirst: false })
+      .order('notice_end_date', { ascending: false, nullsFirst: false });
   }
 
-  query = query.order('desertion_no', { ascending: false }).order('id').range(from, Math.min(to, from + 999));
+  const year = Number(seoulIsoDateAfter(0).slice(0, 4));
+  if (params.listQuick === 'birthYear') {
+    query = query.or(`birth_year.eq.${year},and(birth_year.is.null,age.like.%${year}%)`);
+  } else if (params.listQuick === 'recentReg') {
+    query = query.gte('happened_date', seoulIsoDateAfter(-7));
+  } else if (params.listQuick === 'neutered') {
+    query = query.eq('neuter_yn', 'Y');
+  }
+  if (params.quickFilter === 'young') {
+    query = query.or(`compact_mark.match.${traitPatterns.young},birth_year.gte.${year - 2}`);
+  } else if (params.quickFilter === 'likesHuman' || params.quickFilter === 'gentle') {
+    query = query.filter('compact_mark', 'match', traitPatterns[params.quickFilter]);
+  }
+
+  const sortColumn = params.sort === 'rescue' && params.listQuick !== 'noticeEnding' ? 'happened_date' : 'notice_start_date';
+  query = query.order(sortColumn, { ascending: false, nullsFirst: false })
+    .order('desertion_no', { ascending: false }).order('id');
 
   const beginDate = yyyymmddToIsoDate(params.bgnde);
   const endDate = yyyymmddToIsoDate(params.endde);
@@ -340,55 +334,47 @@ export async function queryShelterAnimals(
   if (params.neuter_yn?.trim()) {
     query = query.eq('neuter_yn', params.neuter_yn.trim());
   }
-  if (params.orgNm?.trim()) {
-    query = query.ilike('care_addr', `%${params.orgNm.trim()}%`);
+  if (params.kind?.trim()) query = query.eq('kind_cd', params.kind.trim());
+  if (params.rfid_cd?.trim()) query = query.eq('rfid_cd', params.rfid_cd.trim());
+  if (params.upkind?.trim()) query = query.eq('up_kind_cd', params.upkind.trim());
+  const region = params.orgNm?.trim() || sidoLocation.items.find(sido => sido.SIDO_CD === params.upr_cd)?.SIDO_NAME;
+  // PostgreSQL's ***= prefix treats the entire pattern as literal text.
+  if (region) query = query.filter('care_addr', 'imatch', `***=${region}`);
+  const search = params.searchQuery?.trim();
+  if (search) {
+    const literal = JSON.stringify(`***=${search}`);
+    query = query.or(['rfid_cd', 'happen_place', 'care_addr', 'care_nm', 'kind_nm', 'kind_full_nm', 'special_mark']
+      .map(column => `${column}.imatch.${literal}`).join(','));
   }
 
-  const searchQuery = params.searchQuery?.trim();
-  if (searchQuery) {
-    // Filter in the database so count and pagination use matching animals.
-    // Quote the value to keep PostgREST filter syntax inside the search text.
-    const pattern = `%${searchQuery.replace(/[\\%_]/g, '\\$&')}%`;
-    const value = JSON.stringify(pattern);
-    query = query.or(
-      ['rfid_cd', 'happen_place', 'care_addr', 'care_nm', 'kind_nm', 'kind_full_nm', 'special_mark']
-        .map((column) => `${column}.ilike.${value}`)
-        .join(','),
-    );
-  }
-
-  const states = stateQueryValues(params.state);
-  if (states && states.length > 0) {
-    query = query.in('process_state', states);
-  }
-
-  const upKindNames = upKindNamesFromCode(params.upkind);
-  if (upKindNames && upKindNames.length > 0) {
-    const upKindCode = params.upkind!.trim();
-    const fallbackNames = upKindNames
-      .map((name) => `up_kind_nm.ilike.%${name}%`)
-      .join(',');
-    query = query.or(`up_kind_cd.eq.${upKindCode},${fallbackNames}`);
-  }
-
-  const { data, error, count } = await query;
+  const { data, error, count } = await query.range(from, from + numOfRows - 1);
   if (error) {
+    if (error.code === 'PGRST103' && from > 0) {
+      const first = await query.range(0, 0);
+      if (first.error) throw new Error(first.error.message);
+      return { items: [], pageNo, numOfRows, totalCount: first.count ?? 0, hasMore: false };
+    }
     throw new Error(error.message);
   }
 
-  const queried = (data ?? []).map((row) =>
-    supabaseRowToShelterAnimal(row as ShelterAnimalRow),
-  );
-  if (params.listQuick !== 'noticeEnding') {
-    queried.sort(params.sort === 'rescue' ? sortShelterItemsByRescueDateDesc : sortShelterItemsByRecencyDesc);
-  }
-
-  const filtered = filterShelterAnimalsFromParams(queried, params).filter((item) =>
-    params.state ? true : isListableState(item),
-  );
-
   return {
-    items: filtered.slice(0, numOfRows),
+    items: (data ?? []).map(row => ({
+      id: row.id,
+      desertionNo: row.desertion_no?.trim(),
+      noticeNo: row.notice_no?.trim(),
+      kindNm: row.kind_nm?.trim(),
+      processState: row.process_state,
+      upKindCd: row.up_kind_cd,
+      upKindNm: row.up_kind_nm,
+      age: row.age?.trim(),
+      birthYear: row.birth_year ?? undefined,
+      sexCd: row.sex_cd,
+      colorCd: row.color_cd?.trim(),
+      specialMark: row.special_mark?.trim(),
+      careNm: row.care_nm?.trim(),
+      orgNm: row.org_nm?.trim(),
+      popfile1: row.photo_url?.trim(),
+    })),
     pageNo,
     numOfRows,
     totalCount: count ?? 0,

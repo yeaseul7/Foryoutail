@@ -17,6 +17,6 @@ export const getCachedShelterAnimal = unstable_cache(
 
 export const getCachedShelterAnimals = unstable_cache(
   async (params: ShelterDataQueryParams) => queryShelterAnimals(params),
-  ['shelter-animal-list'],
+  ['shelter-animal-list-v2'],
   { revalidate: REVALIDATE_SECONDS, tags: ['shelter-animals'] },
 );

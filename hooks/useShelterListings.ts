@@ -3,7 +3,7 @@ import { useSearchParams } from 'next/navigation';
 import { ShelterAnimalItem } from '@/packages/type/postType';
 import type { AnimalFilterState } from '@/packages/components/shelter/AnimalFilterHeader';
 import { fetchShelterAnimalData, FetchShelterAnimalDataResult } from '@/lib/client/shelter';
-import { applyListQuickFilter, type ListQuickFilterId } from '@/lib/shelter/listQuickFilter';
+import { SHELTER_API_PAGE_SIZE, type ListQuickFilterId } from '@/lib/shelter/listQuickFilter';
 import { sidoLocation } from '@/static/data/sidoLocation';
 import { useShelterSearchRequest } from '@/hooks/useShelterSearchRequest';
 import { useSearchAnimal } from '@/hooks/useSearchAnimal';
@@ -21,7 +21,7 @@ export interface ShelterPostsClientProps {
 }
 
 interface ShelterListCache {
-  version: 7;
+  version: 8;
   savedAt: number;
   query: string;
   items: ShelterAnimalItem[];
@@ -30,7 +30,6 @@ interface ShelterListCache {
   pageNo: number;
   hasMore: boolean;
   totalCount: number;
-  pageSize: number;
   scrollY: number;
   imageSearchActive: boolean;
   aiMode?: 'text' | 'image';
@@ -53,13 +52,12 @@ function readShelterListCache(query: string): ShelterListCache | null {
     if (!raw) return null;
     const cache = JSON.parse(raw) as ShelterListCache;
     const valid =
-      cache?.version === 7 &&
+      cache?.version === 8 &&
       Date.now() - cache.savedAt <= SHELTER_LIST_CACHE_TTL_MS &&
       normalizeQueryString(cache.query) === normalizeQueryString(query) &&
       Array.isArray(cache.items) &&
       typeof cache.imageSearchActive === 'boolean' &&
       typeof cache.totalCount === 'number' &&
-      cache.pageSize === (window.matchMedia('(max-width: 639px)').matches ? 10 : 50) &&
       cache.filters &&
       typeof cache.filters === 'object';
     if (!valid) {
@@ -189,8 +187,6 @@ export function useShelterListings({
   const [pageNo, setPageNo] = useState(1);
   const [hasMore, setHasMore] = useState(initialData.hasMore);
   const [totalCount, setTotalCount] = useState(initialData.totalCount);
-  const [pageSize, setPageSize] = useState(50);
-  const pageSizeRef = useRef(50);
   /** 기본 축종: 강아지(개) */
   const [filters, setFilters] = useState<AnimalFilterState>(initialFilters);
   const filtersRef = useRef<AnimalFilterState>(filters);
@@ -218,7 +214,6 @@ export function useShelterListings({
 
   const loadPage = useCallback(async (page: number, scroll = false) => {
     const signal = beginRequest('list');
-    const size = pageSizeRef.current;
     const selected = filtersRef.current;
     const quick = listQuickFilterRef.current;
     if (page === 1) {
@@ -226,9 +221,9 @@ export function useShelterListings({
       setShelterAnimalData([]);
     }
     try {
-      const result = await fetchShelterAnimalData(page, selected, quick === 'noticeEnding' ? quick : undefined, size, signal);
+      const result = await fetchShelterAnimalData(page, selected, quick ?? undefined, signal);
       if (signal.aborted) return;
-      setShelterAnimalData(dedupeShelterAnimals(applyListQuickFilter(result.items, quick)));
+      setShelterAnimalData(result.items);
       setTotalCount(result.totalCount);
       setHasMore(result.hasMore);
       setPageNo(page);
@@ -266,40 +261,21 @@ export function useShelterListings({
     setPageNo(cache.pageNo);
     setHasMore(cache.hasMore);
     setTotalCount(cache.totalCount);
-    pageSizeRef.current = cache.pageSize;
-    setPageSize(cache.pageSize);
     setRestoredScrollY(cache.scrollY);
   }, [searchParams]);
 
   useEffect(() => {
-    const media = window.matchMedia('(max-width: 639px)');
-    const applyPageSize = () => {
-      if (request.pending && request.kind !== 'list') return;
-      const nextPageSize = media.matches ? 10 : 50;
-      if (pageSizeRef.current === nextPageSize && !activeRequest.current?.signal.aborted) return;
-      pageSizeRef.current = nextPageSize;
-      setPageSize(nextPageSize);
-      if (imageSearchActiveRef.current) return;
-      void loadPage(1);
-    };
-
-    applyPageSize();
-    media.addEventListener('change', applyPageSize);
-    return () => media.removeEventListener('change', applyPageSize);
-  }, [activeRequest, loadPage, request.pending, request.kind]);
-
-  useEffect(() => {
-    if (loading || activeRequest.current || failedPage !== null || filters !== filtersRef.current || pageSize !== pageSizeRef.current) return;
+    if (loading || activeRequest.current || failedPage !== null || filters !== filtersRef.current) return;
     const cache: ShelterListCache = {
-      version: 7, savedAt: Date.now(), query: window.location.search.slice(1), items: shelterAnimalData,
-      filters, listQuickFilter, pageNo, hasMore, totalCount, pageSize, scrollY: window.scrollY, imageSearchActive,
+      version: 8, savedAt: Date.now(), query: window.location.search.slice(1), items: shelterAnimalData,
+      filters, listQuickFilter, pageNo, hasMore, totalCount, scrollY: window.scrollY, imageSearchActive,
       aiMode: aiSearchModeRef.current ?? undefined,
       unfilteredResults: imageSearchActive && aiSearchResultsRef.current.length > shelterAnimalData.length
         ? aiSearchResultsRef.current : undefined,
     };
     lastCompletedView.current = cache;
     writeShelterListCache(cache);
-  }, [activeRequest, loading, failedPage, shelterAnimalData, filters, listQuickFilter, pageNo, hasMore, totalCount, pageSize, imageSearchActive]);
+  }, [activeRequest, loading, failedPage, shelterAnimalData, filters, listQuickFilter, pageNo, hasMore, totalCount, imageSearchActive]);
 
   useEffect(() => {
     const saveScroll = () => {
@@ -454,7 +430,7 @@ export function useShelterListings({
   };
 
   const searchError = request.kind === 'image' ? imageSearchError : textSearchError;
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const totalPages = Math.max(1, Math.ceil(totalCount / SHELTER_API_PAGE_SIZE));
 
   return {
     totalCount,

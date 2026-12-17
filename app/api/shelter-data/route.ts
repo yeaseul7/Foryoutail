@@ -1,3 +1,4 @@
+import { parseShelterUrlFilters } from '@/lib/shelter/urlFilters';
 import { NextRequest, NextResponse } from 'next/server';
 import type { ShelterDataQueryParams } from '@/lib/domain/shelter/shelter-animals';
 import {
@@ -37,8 +38,12 @@ function parseShelterDataParams(searchParams: URLSearchParams): ShelterDataQuery
   if (searchParams.has('org_nm')) params.orgNm = searchParams.get('org_nm')!;
   if (searchParams.has('searchQuery'))
     params.searchQuery = searchParams.get('searchQuery')!;
-  if (searchParams.get('listQuick') === 'noticeEnding')
-    params.listQuick = 'noticeEnding';
+  const { filters, listQuickFilter } = parseShelterUrlFilters({
+    quickFilter: searchParams.get('quickFilter') ?? undefined,
+    listQuick: searchParams.get('listQuick') ?? undefined,
+  });
+  params.listQuick = listQuickFilter ?? undefined;
+  params.quickFilter = filters.quickFilter ?? undefined;
   if (searchParams.get('sort') === 'rescue') params.sort = 'rescue';
   else params.sort = 'notice';
   return params;
